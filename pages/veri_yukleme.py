@@ -148,10 +148,91 @@ def user_display_name(user):
 st.title("Veri Yükleme")
 
 st.caption(
-    "Yüklenen dosya önce kontrol edilir; yalnızca hatasız satırlar sisteme aktarılır, "
-    "hatalı satırlar nedenleriyle birlikte listelenir."
+    "Veriler kaynak sistem veritabanından ya da Excel/CSV dosyasından alınır. Her iki yolda da "
+    "veri önce kontrol edilir; yalnızca hatasız satırlar aktarılır, hatalı satırlar nedenleriyle listelenir."
 )
 
+
+# --------------------------------------------------
+# ERP veritabanından otomatik alma (sp_ErpSenkronize)
+# --------------------------------------------------
+
+def erp_son_senkron():
+    try:
+        r = rows("""
+            SELECT MAX(YuklemeTarihi) AS t FROM ImportBatch
+            WHERE DosyaAdi LIKE '%%(otomatik senkron)'
+        """)
+        return r[0]["t"] if r else None
+    except Exception:
+        return None
+
+
+with st.container(border=True):
+    e1, e2 = st.columns([3.2, 1.3], vertical_alignment="bottom")
+    with e1:
+        st.markdown("**Kaynak sistem veritabanından al**")
+        son = erp_son_senkron()
+        st.caption(
+            "Ürün ve satış verileri ERP veritabanından, stok bakiyeleri depo stok sisteminden "
+            "dosya gerekmeden okunur ve aynı kontrollerden geçirilir. Satışlarda yalnızca "
+            "henüz alınmamış günler (bugün hariç) okunur."
+            + (f" Son alım: {son:%d.%m.%Y %H:%M}." if son else "")
+        )
+        c_urun, c_satis, c_stok = st.columns(3)
+        erp_urun = c_urun.checkbox("Ürünler", value=True, key="erp_urun")
+        erp_satis = c_satis.checkbox("Satışlar", value=True, key="erp_satis")
+        erp_stok = c_stok.checkbox(
+            "Stok bakiyeleri", value=False, key="erp_stok",
+            help="Depo stok sistemindeki sayım esas alınır. Bu sistemde yapılan transferler "
+                 "depo stok sistemine işlenmediyse bakiyeler geri döner.")
+    with e2:
+        erp_tikla = st.button("ERP'den şimdi al", type="primary", use_container_width=True,
+                              disabled=not (erp_urun or erp_satis or erp_stok))
+
+    if erp_tikla:
+        from erp_senkron import senkronize
+        st.session_state.pop("erp_sonuc", None)
+        try:
+            with get_conn() as conn:
+                sonuc = senkronize(conn, kullanici["id"], erp_urun, erp_stok, erp_satis)
+                mail = None
+                hatali = [b for b in sonuc if b["hatali"]]
+                if hatali:
+                    try:
+                        mail = importbatch_hata_bildir(conn, [b["batch"] for b in hatali],
+                                                       sum(b["hatali"] for b in hatali))
+                    except Exception as hata:
+                        print("E-posta bildirimi hatası:", hata)
+                        mail = "E-posta gönderilemedi."
+            st.session_state["erp_sonuc"] = (sonuc, mail)
+        except Exception as hata:
+            print("ERP senkron hatası:", hata)
+            metin = str(hata)
+            if "sp_erpsenkronize" in metin.lower() and "does not exist" in metin.lower():
+                st.error("ERP bağlantısı kurulu değil. sql/grp_A_9_PostgreSQL_ErpBaglanti.sql dosyasını çalıştırın.")
+            elif "could not connect" in metin.lower() or "bağlan" in metin.lower():
+                st.error("ERP veritabanına bağlanılamadı. Sunucu adresi ve okuma kullanıcısını kontrol edin.")
+            else:
+                st.error("ERP'den veri alınamadı: " + metin.splitlines()[0])
+
+    if "erp_sonuc" in st.session_state:
+        sonuc, mail = st.session_state["erp_sonuc"]
+        if not sonuc:
+            st.info("ERP'de alınacak yeni veri yok.")
+        else:
+            TUR = {"URUN": "Ürün", "STOK": "Stok", "SATIS": "Satış"}
+            ozet = pd.DataFrame([{
+                "Yükleme No": b["batch"], "Kaynak": b["kaynak"], "Veri türü": TUR[b["tur"]],
+                "Okunan satır": b["toplam"], "Aktarılan": b["gecerli"], "Hatalı": b["hatali"],
+            } for b in sonuc])
+            st.success(f"ERP'den {int(ozet['Aktarılan'].sum())} satır aktarıldı.")
+            st.dataframe(ozet, hide_index=True, use_container_width=True)
+            if mail:
+                st.caption("E-posta bildirimi: " + mail)
+            st.caption("Hatalı satırların ayrıntısı Analiz ve Raporlar > Veri aktarım hataları ekranındadır.")
+
+st.markdown("**Dosyadan yükle (Excel/CSV)**")
 
 # --------------------------------------------------
 # Select data source / type / file + upload button
@@ -557,4 +638,4 @@ if "last_batch" in st.session_state and "last_counts" in st.session_state:
         )
 
     else:
-        st.info("Hatalı satır bulunamadı.")
+        st.info("Hatalı satır bulunamadı.")

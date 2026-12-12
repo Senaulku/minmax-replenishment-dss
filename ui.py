@@ -13,6 +13,7 @@ MENU = [
     ("pages/Ikmal_Onerisi.py", "İkmal Önerileri", ("Yonetici",)),
     ("pages/Alarmlar.py", "Kritik Stok Alarmları", ("Yonetici",)),
     ("pages/Hareket_Kaydi.py", "Hareket ve Denetim", ("Yonetici",)),
+    ("pages/Analiz.py", "Analiz ve Raporlar", ("Yonetici",)),
     ("pages/Transfer.py", "Transfer Görevlerim", ("DepoPersoneli",)),
 ]
 

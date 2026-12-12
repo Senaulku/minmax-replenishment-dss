@@ -133,6 +133,7 @@ with sag:
         "İkmal Önerileri",
         "Kritik Stok Alarmları",
         "Hareket ve Denetim",
+        "Analiz ve Raporlar",
     ]
     yonetici_listesi = "".join(f"<div>• {ekran}</div>" for ekran in yonetici_ekranlari)
 
@@ -145,4 +146,4 @@ with sag:
         "</div>"
         '<p class="not">Giriş yaptığınızda yalnızca rolünüze ait ekranlar gösterilir.</p>',
         unsafe_allow_html=True,
-    )
+    )

@@ -556,6 +556,14 @@ CREATE UNIQUE INDEX ux_satis_depo_urun_tarih
     INCLUDE (Miktar);
 
 
+/* Satış hızı dönem taraması: son N günün satışları tablo okunmadan
+   yalnızca indeksten (Index Only Scan) okunur (IKM-FOG-1.1) */
+
+CREATE INDEX ix_satis_tarih
+    ON Satis (SatisTarihi)
+    INCLUDE (DepoID, UrunID, Miktar);
+
+
 /* =====================================================================
    4. BAŞLANGIÇ VERİLERİ
    ===================================================================== */
@@ -591,20 +599,34 @@ VALUES (NULL, 10, 30, 30);
 /* 5.1 vw_GunlukSatisHizi */
 
 CREATE VIEW vw_GunlukSatisHizi AS
+/* Dönem başlangıcı skaler alt sorguyla hesaplanır: planlayıcı bunu sabit
+   parametre gibi kullanıp ix_satis_tarih üzerinde Index Only Scan yapar
+   (EXPLAIN ANALYZE sonucu için bkz. grp_A_9_PostgreSQL_Performans.sql). */
 WITH genel AS (
     SELECT DonemGunSayisi
     FROM Parametre
     WHERE UrunID IS NULL
+),
+donem AS (
+    SELECT
+        sa.DepoID,
+        sa.UrunID,
+        SUM(sa.Miktar) AS Toplam
+    FROM Satis sa
+    WHERE sa.SatisTarihi >= CURRENT_DATE
+                            - (SELECT DonemGunSayisi FROM Parametre WHERE UrunID IS NULL)
+      AND sa.SatisTarihi <  CURRENT_DATE
+    GROUP BY sa.DepoID, sa.UrunID
 )
 SELECT
     s.DepoID,
     s.UrunID,
     g.DonemGunSayisi,
 
-    COALESCE(SUM(sa.Miktar), 0) AS DonemSatisToplami,
+    COALESCE(d.Toplam, 0) AS DonemSatisToplami,
 
     CAST(
-        COALESCE(SUM(sa.Miktar), 0)::NUMERIC
+        COALESCE(d.Toplam, 0)::NUMERIC
         / g.DonemGunSayisi
         AS NUMERIC(10,2)
     ) AS GunlukSatisHizi
@@ -617,16 +639,9 @@ JOIN Urun u
 
 CROSS JOIN genel g
 
-LEFT JOIN Satis sa
-    ON sa.DepoID = s.DepoID
-   AND sa.UrunID = s.UrunID
-   AND sa.SatisTarihi >= CURRENT_DATE - g.DonemGunSayisi
-   AND sa.SatisTarihi < CURRENT_DATE
-
-GROUP BY
-    s.DepoID,
-    s.UrunID,
-    g.DonemGunSayisi;
+LEFT JOIN donem d
+    ON d.DepoID = s.DepoID
+   AND d.UrunID = s.UrunID;
 
 
 /* 5.2 vw_AylikSatisHizi */

@@ -17,7 +17,7 @@ Eskişehir Osmangazi Üniversitesi · Bilgisayar Mühendisliği · Veri Tabanı 
 
 | Adım | Ne olur |
 |---|---|
-| 1. Veri aktarımı | ERP, depo stok sistemi ve Slim Stock'tan gelen Excel/CSV dosyaları önce ara tablolara (staging) alınır, satır satır doğrulanır; yalnızca hatasız satırlar ana tablolara aktarılır, hatalı satırlar nedenleriyle raporlanır. |
+| 1. Veri aktarımı | ERP ve depo stok sisteminin veritabanından doğrudan (`postgres_fdw`, zamanlanmış görevle her gece) ya da Excel/CSV dosyasıyla gelen veri önce ara tablolara (staging) alınır, satır satır doğrulanır; yalnızca hatasız satırlar ana tablolara aktarılır, hatalı satırlar nedenleriyle raporlanır. |
 | 2. Satış hızı | Her ürün için bugün hariç son *N* günün (varsayılan 30) ortalama günlük satışı hesaplanır. |
 | 3. Dinamik eşikler | `Minimum stok = ⌈hız × MinGün⌉`, `Hedef stok = ⌈hız × HedefGün⌉`. Gün değerleri genel ya da ürüne özel olarak ayarlanabilir. |
 | 4. İkmal önerisi | Mezanin stoğu minimumun altına düşen ürün için `MIN(Hedef − Mezanin, B2B)` adet önerilir. B2B yetmezse öneri "kısmi" olur ve alarm açılır. |
@@ -29,25 +29,27 @@ Eskişehir Osmangazi Üniversitesi · Bilgisayar Mühendisliği · Veri Tabanı 
 | Rol | Ekran | İşlev |
 |---|---|---|
 | Yönetici | Stok Durumu | Ürün bazında stok, satış hızı, Min/Hedef stok ve ikmal ihtiyacı; arama, filtre, Excel'e aktarma |
-| Yönetici | Veri Yükleme | Dış sistem dosyalarını yükleme, doğrulama özeti, hatalı satırlar ve Excel çıktısı |
+| Yönetici | Veri Yükleme | ERP veritabanından tek tıkla veri alma; dış sistem dosyalarını yükleme, doğrulama özeti, hatalı satırlar ve Excel çıktısı |
 | Yönetici | Parametre ve Kod Eşleme | Genel / ürüne özel Min-Max gün değerleri, dış sistem ürün kodu eşlemeleri (tek tek ya da Excel ile toplu) |
 | Yönetici | İkmal Önerileri | Öneri üretme, toplu onay / red, durum filtresi |
 | Yönetici | Kritik Stok Alarmları | B2B stoğu yetersiz ürünler; alarm kapatma ve geçmiş |
 | Yönetici | Hareket ve Denetim | Stok hareketleri ve denetim günlüğü (salt okunur); Excel ve JSON çıktısı |
+| Yönetici | Analiz ve Raporlar | Aciliyet sırası, stok mutabakatı, kaynak bazında aktarım hataları, kronik alarmlar, emir süreleri |
 | Depo Personeli | Transfer Görevlerim | Onaylanmış görevleri tamamlama |
 
 ## Veritabanı tasarımı (öne çıkanlar)
 
 - **16 tablo**: ürün, stok, satış, ikmal emri, alarm, stok hareketi, denetim günlüğü, parametre, kod eşleme, kullanıcı, staging tabloları ve aktarım kayıtları
 - **Görünümler**: `vw_GunlukSatisHizi`, `vw_AylikSatisHizi`, `vw_StokDurumu` (eşikler yuvarlamasız hesaplanır, kayıt tutulmaz, her sorguda günceldir) ve 5 analitik görünüm (aciliyet sırası, stok mutabakatı, aktarım hataları, kronik alarmlar, emir süreleri)
-- **Saklı yordamlar**: `sp_ExcelVeriDogrula` (doğrulama ve aktarım), `sp_IkmalOnerisiUret` (küme tabanlı öneri üretimi), `sp_EmirKararVer` (onay / red), `sp_TransferYap` (tek transaction içinde transfer)
+- **Saklı yordamlar**: `sp_ExcelVeriDogrula` (doğrulama ve aktarım), `sp_IkmalOnerisiUret` (küme tabanlı öneri üretimi), `sp_EmirKararVer` (onay / red), `sp_TransferYap` (tek transaction içinde transfer), `sp_ErpSenkronize` (ERP veritabanından artımlı veri alma)
 - **Tetikleyiciler**: emir durum geçişleri ve rol kontrolü, stok ve emir denetimi, `Satis` / `StokHareketi` / `DenetimLog` tablolarının değiştirilemezliği (UPDATE, DELETE ve TRUNCATE engeli), genel parametrenin korunması
+- **Performans**: `ix_satis_tarih` kapsayan indeksiyle satış hızı dönemi Index Only Scan ile okunur; 1 milyon satış satırında Stok Durumu sorgusu ~40 ms (`EXPLAIN ANALYZE`, `sql/grp_A_9_PostgreSQL_Performans.sql`)
 - **Bütünlük**: ürün başına tek açık emir ve tek açık alarm (kısmi benzersiz indeksler), ürün-gün başına tek satış kaydı
 - **Güvenlik**: üç ayrı veritabanı rolü (`ikmal_auth`, `rol_yonetici`, `rol_depo_personeli`), sütun düzeyinde yetkiler, `SECURITY DEFINER` + sabit `search_path`, PBKDF2 ile saklanan uygulama şifreleri
 
 ## Teknolojiler
 
-PostgreSQL 16 (PL/pgSQL) · Python 3.11+ · Streamlit · psycopg 3 · pandas · openpyxl
+PostgreSQL 16 (PL/pgSQL, postgres_fdw) · Python 3.11+ · Streamlit · psycopg 3 · pandas · openpyxl
 
 ## Klasör yapısı
 
@@ -57,8 +59,10 @@ PostgreSQL 16 (PL/pgSQL) · Python 3.11+ · Streamlit · psycopg 3 · pandas · 
 ├── ui.py                     Ortak kenar çubuğu ve stil
 ├── email_notifications.py    Alarm ve hatalı aktarım e-posta bildirimleri
 ├── make_user.py              Kullanıcı ekleme betiği (PBKDF2)
-├── pages/                    7 ekran
-├── sql/                      Şema, roller, yordamlar, doğrulama, analitik görünümler, testler
+├── erp_senkron.py            ERP veritabanından otomatik alma (zamanlanmış görev)
+├── pages/                    8 ekran
+├── sql/                      Şema, roller, yordamlar, doğrulama, analitik görünümler, ERP bağlantısı, performans ve testler
+├── erp/                      Demo için ERP simülasyon veritabanı (martas_erp)
 ├── .streamlit/               config.toml, secrets.example.toml
 ├── requirements.txt
 └── KURULUM.md                Adım adım kurulum (Windows)

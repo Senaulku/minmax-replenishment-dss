@@ -36,6 +36,13 @@ SQL dosyalarını **bu sırayla** çalıştırın:
 
 "NOTICE: ... does not exist, skipping" satırları normaldir.
 
+**Daha önce kurulmuş, verisi yüklü bir veritabanını güncellemek için** (veri silinmez):
+```
+psql -U postgres -d martas_ikmal -P pager=off -f sql\grp_A_9_PostgreSQL_Guncelleme.sql
+psql -U postgres -d martas_ikmal -P pager=off -f sql\grp_A_9_PostgreSQL_Analitik.sql
+```
+(Satış hızı görünümünün hızlı sürümü ve `ix_satis_tarih` indeksi; Analiz ekranı için analitik görünümler.)
+
 ## 5. Çalıştırma
 ```
 python -m streamlit run app.py
@@ -46,6 +53,9 @@ Tarayıcıda `http://localhost:8501` açılır.
 |---|---|---|
 | Yönetici | admin@martas.com.tr | Admin123! |
 | Depo Personeli | depo@martas.com.tr | Depo123! |
+
+E-posta bildirimi için `secrets.toml` içinde `SMTP_USER`, `SMTP_PASSWORD` (Gmail **uygulama şifresi**, 16 hane)
+ve `BILDIRIM_ALICI` doldurulur. `BILDIRIM_ALICI` boşsa bildirim Kullanici tablosundaki yönetici adreslerine gider.
 
 Sayfalar arasında soldaki menüyle gezin; tarayıcıyı yenilemek (F5) oturumu kapatır.
 
@@ -70,9 +80,43 @@ Yükleme sırası (Yönetici):
 Ardından İkmal Önerileri → "İkmal Önerilerini Üret" → onay → Depo Personeli ile transfer.
 Kirli dosyalar (11–14) ayrı, boş bir veritabanında test edilmelidir (ayrıntı: `veri\README_ADIM3_FINAL.txt`).
 
-## 7. Otomatik testler
+## 7. ERP veritabanı bağlantısı (dosyasız veri alma)
+Ürün, satış ve stok verisi Excel yerine doğrudan kaynak sistemin veritabanından okunabilir
+(PostgreSQL `postgres_fdw`). Demo için firmanın ERP'sini temsil eden ayrı bir `martas_erp` veritabanı kurulur:
+
+| Sıra | Komut |
+|---|---|
+| 1 | `psql -U postgres -P pager=off -f erp\grp_A_9_ERP_Simulasyon.sql` |
+| 2 | `psql -U postgres -d martas_ikmal -P pager=off -f sql\grp_A_9_PostgreSQL_ErpBaglanti.sql` |
+
+- 1\. adım ERP veritabanını her çalıştırıldığında baştan kurar; satış tarihleri o güne göre üretilir
+  (son satış günü = 2 gün önce), tarih kaydırma gerekmez.
+- 2\. adımın sonunda ERP'deki kayıt sayıları listelenir (100 / 100 / 376); bağlantı çalışıyor demektir.
+- Uygulamada **Veri Yükleme → "Kaynak sistem veritabanından al"**. Boş veritabanında ilk alımda
+  Ürünler, Satışlar ve Stok bakiyeleri üçünü de işaretleyin. Sonraki alımlarda satışların yalnızca yeni günleri okunur.
+- ERP'de yeni bir iş günü oluşturmak (demo): `psql -U postgres -d martas_erp -c "CALL sim_yeni_gun();"`
+  → uygulamada tekrar "ERP'den şimdi al" → yalnızca dünün satışları gelir.
+- Excel yüklemesi yedek yol olarak çalışmaya devam eder. Aynı veritabanında hem Excel'le hem ERP'den satış
+  yüklenirse, zaten yüklenmiş günler reddedilir (mükerrer satış oluşmaz).
+
+**Zamanlanmış görev (her gece otomatik alma + öneri üretme):**
+```
+python erp_senkron.py           (ürün + satış, ardından İkmal Önerilerini Üret)
+python erp_senkron.py --stok    (depo stok bakiyelerini de alır)
+```
+Windows Görev Zamanlayıcı → Temel Görev Oluştur → Günlük 02:00 → Program: `python`,
+Bağımsız değişken: `erp_senkron.py`, Başlangıç konumu: `ikmal_app` klasörü.
+
+**Gerçek ERP'ye geçiş:** `grp_A_9_PostgreSQL_ErpBaglanti.sql` başındaki sunucu adresi, veritabanı adı ve
+okuma kullanıcısı değiştirilir. ERP MS SQL Server ise `tds_fdw`, Oracle ise `oracle_fdw` kullanılır; yordam aynı kalır.
+
+## 8. Performans testi
+`sql\grp_A_9_PostgreSQL_Performans.sql` ayrı bir veritabanına ~1 milyon satış satırı üretir ve
+`EXPLAIN ANALYZE` ile indeksli / indekssiz planları karşılaştırır (dosyanın başındaki kurulum adımlarına bakın).
+
+## 9. Otomatik testler
 `sql\grp_A_9_PostgreSQL_Test.sql` yalnızca **ayrı, boş** bir veritabanında, 4. adımdaki 6 dosyadan sonra çalıştırılır
 (39 test). Aynı veritabanında ikinci kez çalıştırılırsa açılış hareketleri çoğalır ve T38 başarısız görünür.
 
-## 8. Kullanıcı ekleme / şifre değiştirme
+## 10. Kullanıcı ekleme / şifre değiştirme
 `make_user.py` içindeki listeyi düzenleyip `python make_user.py` çalıştırın; oluşan `kullanici_ekle.sql`'i veritabanına uygulayın.
