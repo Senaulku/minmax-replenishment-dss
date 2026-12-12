@@ -1,0 +1,92 @@
+# Martaş İkmal KDS — Depo İçi Dinamik Min-Max İkmal Karar Destek Sistemi
+
+> **EN:** A PostgreSQL + Streamlit decision support system that computes dynamic Min-Max thresholds from recent sales
+> and generates replenishment orders from the B2B reserve area to the Mezzanine picking area of an automotive
+> spare-parts warehouse. Built as the term project of the Database Management Systems course (ESOGÜ, 2026-27 Fall).
+
+Otomotiv yedek parça deposunda Mezanin (toplama) alanındaki stok, son satışlardan hesaplanan dinamik bir minimumun
+altına düştüğünde sistem B2B (yedek) alanından ikmal önerisi üretir. Yönetici öneriyi onaylar, depo personeli
+transferi yapar; her adım stok hareketi ve denetim kaydı olarak saklanır.
+
+Eskişehir Osmangazi Üniversitesi · Bilgisayar Mühendisliği · Veri Tabanı Yönetim Sistemleri dersi dönem projesi
+(A Şubesi, Grup 9). Gerçek firma verisi Martaş Otomotiv'den alınmıştır; veri seti bu repoda yer almaz.
+
+---
+
+## Nasıl çalışır?
+
+| Adım | Ne olur |
+|---|---|
+| 1. Veri aktarımı | ERP, depo stok sistemi ve Slim Stock'tan gelen Excel/CSV dosyaları önce ara tablolara (staging) alınır, satır satır doğrulanır; yalnızca hatasız satırlar ana tablolara aktarılır, hatalı satırlar nedenleriyle raporlanır. |
+| 2. Satış hızı | Her ürün için bugün hariç son *N* günün (varsayılan 30) ortalama günlük satışı hesaplanır. |
+| 3. Dinamik eşikler | `Minimum stok = ⌈hız × MinGün⌉`, `Hedef stok = ⌈hız × HedefGün⌉`. Gün değerleri genel ya da ürüne özel olarak ayarlanabilir. |
+| 4. İkmal önerisi | Mezanin stoğu minimumun altına düşen ürün için `MIN(Hedef − Mezanin, B2B)` adet önerilir. B2B yetmezse öneri "kısmi" olur ve alarm açılır. |
+| 5. Onay ve transfer | Yönetici öneriyi onaylar ya da reddeder; depo personeli onaylanan görevi tamamlar, stok tek bir işlemde (transaction) güncellenir. |
+| 6. İzlenebilirlik | Her stok değişikliği ve emir durumu değişikliği değiştirilemez denetim günlüğüne yazılır. |
+
+## Ekranlar
+
+| Rol | Ekran | İşlev |
+|---|---|---|
+| Yönetici | Stok Durumu | Ürün bazında stok, satış hızı, Min/Hedef stok ve ikmal ihtiyacı; arama, filtre, Excel'e aktarma |
+| Yönetici | Veri Yükleme | Dış sistem dosyalarını yükleme, doğrulama özeti, hatalı satırlar ve Excel çıktısı |
+| Yönetici | Parametre ve Kod Eşleme | Genel / ürüne özel Min-Max gün değerleri, dış sistem ürün kodu eşlemeleri (tek tek ya da Excel ile toplu) |
+| Yönetici | İkmal Önerileri | Öneri üretme, toplu onay / red, durum filtresi |
+| Yönetici | Kritik Stok Alarmları | B2B stoğu yetersiz ürünler; alarm kapatma ve geçmiş |
+| Yönetici | Hareket ve Denetim | Stok hareketleri ve denetim günlüğü (salt okunur); Excel ve JSON çıktısı |
+| Depo Personeli | Transfer Görevlerim | Onaylanmış görevleri tamamlama |
+
+## Veritabanı tasarımı (öne çıkanlar)
+
+- **16 tablo**: ürün, stok, satış, ikmal emri, alarm, stok hareketi, denetim günlüğü, parametre, kod eşleme, kullanıcı, staging tabloları ve aktarım kayıtları
+- **Görünümler**: `vw_GunlukSatisHizi`, `vw_AylikSatisHizi`, `vw_StokDurumu` (eşikler yuvarlamasız hesaplanır, kayıt tutulmaz, her sorguda günceldir) ve 5 analitik görünüm (aciliyet sırası, stok mutabakatı, aktarım hataları, kronik alarmlar, emir süreleri)
+- **Saklı yordamlar**: `sp_ExcelVeriDogrula` (doğrulama ve aktarım), `sp_IkmalOnerisiUret` (küme tabanlı öneri üretimi), `sp_EmirKararVer` (onay / red), `sp_TransferYap` (tek transaction içinde transfer)
+- **Tetikleyiciler**: emir durum geçişleri ve rol kontrolü, stok ve emir denetimi, `Satis` / `StokHareketi` / `DenetimLog` tablolarının değiştirilemezliği (UPDATE, DELETE ve TRUNCATE engeli), genel parametrenin korunması
+- **Bütünlük**: ürün başına tek açık emir ve tek açık alarm (kısmi benzersiz indeksler), ürün-gün başına tek satış kaydı
+- **Güvenlik**: üç ayrı veritabanı rolü (`ikmal_auth`, `rol_yonetici`, `rol_depo_personeli`), sütun düzeyinde yetkiler, `SECURITY DEFINER` + sabit `search_path`, PBKDF2 ile saklanan uygulama şifreleri
+
+## Teknolojiler
+
+PostgreSQL 16 (PL/pgSQL) · Python 3.11+ · Streamlit · psycopg 3 · pandas · openpyxl
+
+## Klasör yapısı
+
+```
+├── app.py                    Giriş ekranı ve rol bazlı yönlendirme
+├── db.py                     Veritabanı bağlantısı, oturum ve yardımcılar
+├── ui.py                     Ortak kenar çubuğu ve stil
+├── email_notifications.py    Alarm ve hatalı aktarım e-posta bildirimleri
+├── make_user.py              Kullanıcı ekleme betiği (PBKDF2)
+├── pages/                    7 ekran
+├── sql/                      Şema, roller, yordamlar, doğrulama, analitik görünümler, testler
+├── .streamlit/               config.toml, secrets.example.toml
+├── requirements.txt
+└── KURULUM.md                Adım adım kurulum (Windows)
+```
+
+## Kurulum
+
+Ayrıntılı adımlar **[KURULUM.md](KURULUM.md)** dosyasındadır. Kısaca:
+
+```
+python -m pip install -r requirements.txt
+copy .streamlit\secrets.example.toml .streamlit\secrets.toml
+# sql/ klasöründeki dosyalar KURULUM.md'deki sırayla çalıştırılır
+python -m streamlit run app.py
+```
+
+> `secrets.toml` gerçek şifreler içerir ve `.gitignore` ile repoya alınmaz. Örnek ayarlar `secrets.example.toml` dosyasındadır.
+
+## Testler
+
+`sql/grp_A_9_PostgreSQL_Test.sql`: ayrı ve boş bir veritabanında çalıştırılan **39 otomatik test**. Eşik hesapları,
+öneri üretimi, durum geçişleri, rol yetkileri, değiştirilemezlik kuralları, veri doğrulama ve stok mutabakatını kapsar.
+
+## Ekip
+
+| Üye | Görev |
+|---|---|
+| Sena Ülkü | Veritabanı mimarı / sistem analisti: şema, kısıtlar, tetikleyiciler, yordamlar, test betikleri, gereksinim raporu |
+| Mariam Saied | Uygulama geliştirme: Streamlit arayüzü ve veritabanı entegrasyonu |
+
+Ders: Veri Tabanı Yönetim Sistemleri · Prof. Dr. Ahmet Yazıcı · ESOGÜ Bilgisayar Mühendisliği · 2026-27 Güz
