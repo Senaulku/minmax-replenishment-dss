@@ -80,20 +80,24 @@ Yükleme sırası (Yönetici):
 Ardından İkmal Önerileri → "İkmal Önerilerini Üret" → onay → Depo Personeli ile transfer.
 Kirli dosyalar (11–14) ayrı, boş bir veritabanında test edilmelidir (ayrıntı: `veri\README_ADIM3_FINAL.txt`).
 
+**Büyük veri seti (`veri_buyuk` klasörü, 2.000 ürün / 180 gün):** aynı dosya adları ve aynı yükleme sırası.
+Tarih kaydırma ve beklenen sonuçlar: `veri_buyuk\README.txt` ve `00_Veri_Seti_Aciklama.xlsx` (Beklenen_Sonuclar sayfası).
+
 ## 7. ERP veritabanı bağlantısı (dosyasız veri alma)
 Ürün, satış ve stok verisi Excel yerine doğrudan kaynak sistemin veritabanından okunabilir
 (PostgreSQL `postgres_fdw`). Demo için firmanın ERP'sini temsil eden ayrı bir `martas_erp` veritabanı kurulur:
 
 | Sıra | Komut |
 |---|---|
-| 1 | `psql -U postgres -P pager=off -f erp\grp_A_9_ERP_Simulasyon.sql` |
+| 1 | `psql -U postgres -P pager=off -f erp\grp_A_9_ERP_Simulasyon_Buyuk.sql` (2.000 ürün, 180 gün; demo için önerilen) — ya da küçük sürüm `erp\grp_A_9_ERP_Simulasyon.sql` (100 ürün) |
 | 2 | `psql -U postgres -d martas_ikmal -P pager=off -f sql\grp_A_9_PostgreSQL_ErpBaglanti.sql` |
 
 - 1\. adım ERP veritabanını her çalıştırıldığında baştan kurar; satış tarihleri o güne göre üretilir
   (son satış günü = 2 gün önce), tarih kaydırma gerekmez.
-- 2\. adımın sonunda ERP'deki kayıt sayıları listelenir (100 / 100 / 376); bağlantı çalışıyor demektir.
-- Uygulamada **Veri Yükleme → "Kaynak sistem veritabanından al"**. Boş veritabanında ilk alımda
-  Ürünler, Satışlar ve Stok bakiyeleri üçünü de işaretleyin. Sonraki alımlarda satışların yalnızca yeni günleri okunur.
+- 2\. adımın sonunda ERP'deki kayıt sayıları listelenir (büyük: 2000 / 2000 / 48217, küçük: 100 / 100 / 376);
+  bağlantı çalışıyor demektir. ERP veritabanı değiştirildiğinde 2. adım tekrar çalıştırılmaz.
+- Uygulamada **Veri Yükleme → "Kaynak sistem veritabanından al"**. Stok tablosu boşken (ilk alım)
+  Ürünler, Satışlar ve Stok bakiyeleri üçü de işaretli gelir; sonraki alımlarda Stok bakiyeleri işaretsiz gelir. Sonraki alımlarda satışların yalnızca yeni günleri okunur.
 - ERP'de yeni bir iş günü oluşturmak (demo): `psql -U postgres -d martas_erp -c "CALL sim_yeni_gun();"`
   → uygulamada tekrar "ERP'den şimdi al" → yalnızca dünün satışları gelir.
 - Excel yüklemesi yedek yol olarak çalışmaya devam eder. Aynı veritabanında hem Excel'le hem ERP'den satış
@@ -111,8 +115,8 @@ Bağımsız değişken: `erp_senkron.py`, Başlangıç konumu: `ikmal_app` klas�
 okuma kullanıcısı değiştirilir. ERP MS SQL Server ise `tds_fdw`, Oracle ise `oracle_fdw` kullanılır; yordam aynı kalır.
 
 ## 8. Performans testi
-`sql\grp_A_9_PostgreSQL_Performans.sql` ayrı bir veritabanına ~1 milyon satış satırı üretir ve
-`EXPLAIN ANALYZE` ile indeksli / indekssiz planları karşılaştırır (dosyanın başındaki kurulum adımlarına bakın).
+Ayrıntılı rehber: `PERFORMANS_TESTI.md`. Tek komutla: `powershell -ExecutionPolicy Bypass -File .\performans_testi.ps1`
+(ayrı `martas_perf` veritabanında ~1 milyon satış satırı; sonuç `performans_sonuc.txt`).
 
 ## 9. Otomatik testler
 `sql\grp_A_9_PostgreSQL_Test.sql` yalnızca **ayrı, boş** bir veritabanında, 4. adımdaki 6 dosyadan sonra çalıştırılır

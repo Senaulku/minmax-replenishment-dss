@@ -5,14 +5,16 @@ import html
 import pandas as pd
 import streamlit as st
 
+from ui import IKON
+
 from db import get_connection, giris_gerekli, tablo
 from email_notifications import alarm_bildir
 
-st.set_page_config(page_title="İkmal Önerileri | Martaş İkmal KDS", page_icon="📋", layout="wide")
+st.set_page_config(page_title="İkmal Önerileri | Martaş İkmal KDS", page_icon=IKON, layout="wide")
 
 kullanici = giris_gerekli(("Yonetici",))  # yan menüyü de gösterir
 
-PAGE = 6
+PAGE = 25
 BORDO = "#7A1531"
 
 st.markdown(
@@ -20,7 +22,7 @@ st.markdown(
     <style>
     .stApp {{ background: #FFFFFF; }}
     header[data-testid="stHeader"] {{ background: transparent; }}
-    .block-container {{ max-width: 1100px; padding: 2rem 2rem 3rem; }}
+    .block-container {{ max-width: 1250px; padding: 2rem 2rem 3rem; }}
     [data-testid="stSidebarNav"] {{ display: none; }}
     .sayfa-baslik {{ font-size: 1.8rem; font-weight: 700; color: #1F1418; margin: 0 0 2px; }}
     .sayfa-alt {{ font-size: 13px; color: #6B5A5F; margin: 0 0 1rem; }}
@@ -41,6 +43,8 @@ st.markdown(
     .kismi {{ display: inline-block; font-size: 11px; background: #E6E6E6; color: #555;
               padding: 2px 8px; border-radius: 999px; margin-left: 6px; }}
     .not {{ font-size: 12px; color: #6B5A5F; }}
+    .ad {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+    .gun-acil {{ color: #B3261E; font-weight: 700; }}
     </style>
     """,
     unsafe_allow_html=True
@@ -74,9 +78,35 @@ DURUM_ADI = {
 def veri_getir() -> pd.DataFrame:
     df = tablo(SORGU).rename(columns=KOLONLAR)
     if not df.empty:
-        for c in ("Günlük hız", "İhtiyaç", "Önerilen"):
+        for c in ("Günlük hız", "İhtiyaç", "Önerilen", "Mezanin"):
             df[c] = pd.to_numeric(df[c], errors="coerce").fillna(0)
+        # Emir anındaki mezanin stoğu kaç gün yeter (satışı yoksa en alta)
+        hiz = df["Günlük hız"].where(df["Günlük hız"] > 0)
+        df["Yeter (gün)"] = (df["Mezanin"] / hiz).round(1)
+        # Bekleyenler önce, kendi içinde en acil (en az gün) üstte
+        df["_sira"] = (df["Durum"] != "Bekliyor").astype(int)
+        df = df.sort_values(["_sira", "Yeter (gün)", "Günlük hız", "EmirID"], ascending=[True, True, False, True],
+                            na_position="last").drop(columns="_sira")
     return df
+
+
+def secimi_temizle():
+    st.session_state["secilen"] = set()
+    for k in [k for k in st.session_state if str(k).startswith("sec_")]:
+        del st.session_state[k]
+
+
+def hepsini_sec(idler: list[int]):
+    secimi_temizle()
+    st.session_state["secilen"] = set(idler)
+
+
+def kutu_degisti(emir_id: int):
+    secilen = st.session_state.setdefault("secilen", set())
+    if st.session_state.get(f"sec_{emir_id}"):
+        secilen.add(emir_id)
+    else:
+        secilen.discard(emir_id)
 
 
 def uret():
@@ -120,8 +150,7 @@ def toplu_karar(idler: list[int], onay: bool):
         st.error("İşlem gerçekleştirilemedi: " + str(hata).splitlines()[0])
         return
     tablo.clear()
-    for emir_id in idler:
-        st.session_state.pop(f"sec_{emir_id}", None)
+    secimi_temizle()
     islem = "onaylandı" if onay else "reddedildi"
     st.session_state["karar_mesaj"] = f"{len(idler)} emir başarıyla {islem}."
     st.rerun()
@@ -155,7 +184,7 @@ with baslik:
     )
 
 with buton:
-    if st.button("▶ İkmal Önerilerini Üret", type="primary", use_container_width=True):
+    if st.button("İkmal Önerilerini Üret", icon=":material/play_arrow:", type="primary", use_container_width=True):
         uret()
 
 if st.session_state.get("uret_mesaj"):
@@ -172,12 +201,13 @@ with f1:
                               format_func=DURUM_ADI.get)
 
 with f2:
-    ara = st.text_input("Ara", placeholder="Ürün kodu")
+    ara = st.text_input("Ara", placeholder="Ürün kodu veya adı").strip()
 
 liste = df[df["Durum"].isin(secimler)].copy() if secimler else df.iloc[0:0].copy()
 
 if ara:
-    liste = liste[liste["UrunKodu"].astype(str).str.contains(ara, case=False, regex=False, na=False)]
+    liste = liste[liste["UrunKodu"].astype(str).str.contains(ara, case=False, regex=False, na=False)
+                  | liste["Ürün Adı"].astype(str).str.contains(ara, case=False, regex=False, na=False)]
 
 if df.empty:
     st.info("Henüz ikmal önerisi yok. Sağ üstteki 'İkmal Önerilerini Üret' ile oluşturun.")
@@ -194,18 +224,29 @@ st.session_state["sayfa"] = sayfa
 gosterilen = liste.iloc[sayfa * PAGE:(sayfa + 1) * PAGE]
 
 # ---------- Tablo ----------
-GENISLIK = [0.4, 0.8, 2.4, 1, 0.8, 1.2, 1, 1.5, 1.3]
+GENISLIK = [0.35, 0.7, 1.5, 2.6, 0.8, 0.7, 0.9, 0.9, 0.8, 1.3, 1.1]
+
+# Seçim, sayfadan bağımsız tutulur (sayfa değişince kaybolmaz)
+secilen = st.session_state.setdefault("secilen", set())
+bekleyen_idler = [int(i) for i in liste.loc[liste["Durum"] == "Bekliyor", "EmirID"]]
+gecerli = set(df.loc[df["Durum"] == "Bekliyor", "EmirID"].astype(int))
+secilen &= gecerli
+
+s1, s2, s3 = st.columns([2.2, 1.3, 3.5], vertical_alignment="center")
+s1.button(f"Listelenen tüm bekleyenleri seç ({len(bekleyen_idler)})", icon=":material/done_all:", on_click=hepsini_sec,
+          args=(bekleyen_idler,), disabled=not bekleyen_idler, use_container_width=True)
+s2.button("Seçimi temizle", on_click=secimi_temizle, disabled=not secilen, use_container_width=True)
+s3.markdown(f'<p class="not">Seçili: <b>{len(secilen)}</b> emir (tüm sayfalarda). '
+            'En acil emirler (stoğu en az gün yetenler) en üsttedir.</p>', unsafe_allow_html=True)
 
 with st.container(border=True):
-    basliklar = ["", "Emir No", "Ürün Kodu", "Mezanin", "B2B",
-                 "Günlük hız", "İhtiyaç", "Önerilen", "Durum"]
-    sag_kolon = {"Emir No", "Mezanin", "B2B", "Günlük hız", "İhtiyaç", "Önerilen"}
+    basliklar = ["", "Emir No", "Ürün Kodu", "Ürün Adı", "Mezanin", "B2B",
+                 "Günlük hız", "Yeter (gün)", "İhtiyaç", "Önerilen", "Durum"]
+    sag_kolon = {"Emir No", "Mezanin", "B2B", "Günlük hız", "Yeter (gün)", "İhtiyaç", "Önerilen"}
 
     for kol, b in zip(st.columns(GENISLIK), basliklar):
         sinif = "th sag" if b in sag_kolon else "th"
         kol.markdown(f'<div class="{sinif}">{b}</div>', unsafe_allow_html=True)
-
-    secili = []
 
     for _, r in gosterilen.iterrows():
         c = st.columns(GENISLIK, vertical_alignment="center")
@@ -213,19 +254,29 @@ with st.container(border=True):
         bekliyor = r["Durum"] == "Bekliyor"
 
         # Yalnızca bekleyen emirler seçilebilir; diğerlerinde kutucuk gösterilmez
-        if bekliyor and c[0].checkbox("sec", key=f"sec_{emir_id}", label_visibility="collapsed"):
-            secili.append(emir_id)
+        if bekliyor:
+            anahtar = f"sec_{emir_id}"
+            if anahtar not in st.session_state:
+                st.session_state[anahtar] = emir_id in secilen
+            c[0].checkbox("Seç", key=anahtar, label_visibility="collapsed",
+                          on_change=kutu_degisti, args=(emir_id,))
 
         kismi = '<span class="kismi">kısmi</span>' if r["Önerilen"] < r["İhtiyaç"] else ""
 
         c[1].markdown(f'<div class="td sag">{emir_id}</div>', unsafe_allow_html=True)
         c[2].markdown(f'<div class="td">{html.escape(str(r["UrunKodu"]))}</div>', unsafe_allow_html=True)
-        c[3].markdown(f'<div class="td sag">{int(r["Mezanin"])}</div>', unsafe_allow_html=True)
-        c[4].markdown(f'<div class="td sag">{int(r["B2B"])}</div>', unsafe_allow_html=True)
-        c[5].markdown(f'<div class="td sag">{sayi(r["Günlük hız"])}</div>', unsafe_allow_html=True)
-        c[6].markdown(f'<div class="td sag">{int(r["İhtiyaç"])}</div>', unsafe_allow_html=True)
-        c[7].markdown(f'<div class="td sag">{int(r["Önerilen"])}{kismi}</div>', unsafe_allow_html=True)
-        c[8].markdown(
+        ad = html.escape(str(r["Ürün Adı"]))
+        c[3].markdown(f'<div class="td ad" title="{ad}">{ad}</div>', unsafe_allow_html=True)
+        c[4].markdown(f'<div class="td sag">{int(r["Mezanin"])}</div>', unsafe_allow_html=True)
+        c[5].markdown(f'<div class="td sag">{int(r["B2B"])}</div>', unsafe_allow_html=True)
+        c[6].markdown(f'<div class="td sag">{sayi(r["Günlük hız"])}</div>', unsafe_allow_html=True)
+        gun = r["Yeter (gün)"]
+        gun_metin = "—" if pd.isna(gun) else f"{gun:.1f}".replace(".", ",")
+        gun_sinif = " gun-acil" if pd.notna(gun) and gun < 3 else ""
+        c[7].markdown(f'<div class="td sag{gun_sinif}">{gun_metin}</div>', unsafe_allow_html=True)
+        c[8].markdown(f'<div class="td sag">{int(r["İhtiyaç"])}</div>', unsafe_allow_html=True)
+        c[9].markdown(f'<div class="td sag">{int(r["Önerilen"])}{kismi}</div>', unsafe_allow_html=True)
+        c[10].markdown(
             f'<span class="pill {r["Durum"]}">{DURUM_ADI.get(r["Durum"], r["Durum"])}</span>',
             unsafe_allow_html=True
         )
@@ -236,7 +287,7 @@ p1, p2, p3 = st.columns([1, 3, 1], vertical_alignment="center")
 with p1:
     if sayfa > 0:
         st.button(
-            "◀ Önceki",
+            "Önceki", icon=":material/chevron_left:",
             key="onceki_sayfa",
             on_click=sayfa_degistir,
             args=(-1,),
@@ -253,7 +304,7 @@ with p2:
 with p3:
     if sayfa < toplam_sayfa - 1:
         st.button(
-            "Sonraki ▶",
+            "Sonraki", icon=":material/chevron_right:",
             key="sonraki_sayfa",
             on_click=sayfa_degistir,
             args=(1,),
@@ -264,13 +315,13 @@ with p3:
 b1, b2, b3 = st.columns([1.4, 1.3, 3.5], vertical_alignment="center")
 
 with b1:
-    if st.button(f"✓ Seçilenleri onayla ({len(secili)})", type="primary",
-                 disabled=not secili, use_container_width=True):
-        toplu_karar(secili, True)
+    if st.button(f"Seçilenleri onayla ({len(secilen)})", icon=":material/check:", type="primary",
+                 disabled=not secilen, use_container_width=True):
+        toplu_karar(sorted(secilen), True)
 
 with b2:
-    if st.button("✕ Seçilenleri reddet", disabled=not secili, use_container_width=True):
-        toplu_karar(secili, False)
+    if st.button(f"Seçilenleri reddet ({len(secilen)})", icon=":material/close:", disabled=not secilen, use_container_width=True):
+        toplu_karar(sorted(secilen), False)
 
 with b3:
     st.markdown(

@@ -6,9 +6,11 @@ import re
 import pandas as pd
 import streamlit as st
 
+from ui import IKON
+
 from db import giris_gerekli, tablo
 
-st.set_page_config(page_title="Hareket ve Denetim | Martaş Otomotiv", page_icon="🧾", layout="wide")
+st.set_page_config(page_title="Hareket ve Denetim | Martaş İkmal KDS", page_icon=IKON, layout="wide")
 
 kullanici = giris_gerekli(("Yonetici",))
 
@@ -121,7 +123,7 @@ def denetim_json(df):
 
 
 # ---------- Başlık ----------
-st.markdown('<span class="rozet">🔒 Salt-okunur</span>', unsafe_allow_html=True)
+st.markdown('<span class="rozet">Salt-okunur</span>', unsafe_allow_html=True)
 st.title("Hareket ve Denetim", anchor=False)
 st.markdown('<p class="sayfa-alt">Kayıtlar salt-okunurdur; düzenleme veya silme yapılamaz.</p>',
             unsafe_allow_html=True)
@@ -215,19 +217,19 @@ with f4:
         den_g.to_excel(yazar, index=False, sheet_name="Denetim Gunlugu")
 
     st.download_button(
-        "⬇ Excel'e aktar",
+        "Excel'e aktar",
         data=cikti.getvalue(),
         file_name="hareket_ve_denetim.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", icon=":material/download:",
         use_container_width=True,
     )
 
 with f5:
     st.download_button(
-        "⬇ JSON'a aktar",
+        "JSON'a aktar",
         data=denetim_json(den_f).encode("utf-8"),
         file_name="denetim_gunlugu.json",
-        mime="application/json",
+        mime="application/json", icon=":material/download:",
         use_container_width=True,
     )
 

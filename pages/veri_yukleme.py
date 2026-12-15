@@ -5,6 +5,8 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
 
+from ui import IKON
+
 from db import get_conn, rows, ids_for_import, giris_gerekli
 from email_notifications import importbatch_hata_bildir
 
@@ -13,11 +15,7 @@ from email_notifications import importbatch_hata_bildir
 # Page setup
 # --------------------------------------------------
 
-st.set_page_config(
-    page_title="Veri Yükleme | Martaş İkmal KDS",
-    page_icon="📥",
-    layout="wide"
-)
+st.set_page_config(page_title="Veri Yükleme | Martaş İkmal KDS", page_icon=IKON, layout="wide")
 
 st.markdown("""
 <style>
@@ -182,8 +180,13 @@ with st.container(border=True):
         c_urun, c_satis, c_stok = st.columns(3)
         erp_urun = c_urun.checkbox("Ürünler", value=True, key="erp_urun")
         erp_satis = c_satis.checkbox("Satışlar", value=True, key="erp_satis")
+        # İlk kurulumda (Stok tablosu boşken) stok bakiyeleri de alınmalı
+        try:
+            stok_bos = rows("SELECT NOT EXISTS (SELECT 1 FROM Stok) AS bos")[0]["bos"]
+        except Exception:
+            stok_bos = False
         erp_stok = c_stok.checkbox(
-            "Stok bakiyeleri", value=False, key="erp_stok",
+            "Stok bakiyeleri", value=bool(stok_bos), key="erp_stok",
             help="Depo stok sistemindeki sayım esas alınır. Bu sistemde yapılan transferler "
                  "depo stok sistemine işlenmediyse bakiyeler geri döner.")
     with e2:
@@ -427,8 +430,8 @@ def validate_and_import(df, filename, source_code, data_kind):
                     VALUES (%s, %s, %s, %s, %s, %s, %s)
                 """
 
-            for item in staged:
-                cur.execute(sql, (batch_id, *item))
+            # Toplu ekleme (psycopg pipeline): on binlerce satır saniyeler içinde yazılır
+            cur.executemany(sql, [(batch_id, *item) for item in staged])
 
             cur.execute("CALL sp_ExcelVeriDogrula(%s)", (batch_id,))
 
@@ -612,14 +615,15 @@ if "last_batch" in st.session_state and "last_counts" in st.session_state:
 
         with h2:
             st.download_button(
-                "⬇ Excel'e aktar",
+                "Excel'e aktar",
                 buff.getvalue(),
                 file_name=f"yukleme_{batch}_hatalar.xlsx",
                 mime=(
                     "application/vnd.openxmlformats-officedocument."
                     "spreadsheetml.sheet"
                 ),
-                use_container_width=True
+                use_container_width=True,
+                icon=":material/download:",
             )
 
         # Boş hücreler ekranda "None" yerine "—" görünsün
@@ -638,4 +642,4 @@ if "last_batch" in st.session_state and "last_counts" in st.session_state:
         )
 
     else:
-        st.info("Hatalı satır bulunamadı.")
+        st.info("Hatalı satır bulunamadı.")

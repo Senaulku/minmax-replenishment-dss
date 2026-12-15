@@ -3,10 +3,11 @@ import html
 import pandas as pd
 import streamlit as st
 
+from ui import IKON
+
 from db import rows, execute, get_conn, giris_gerekli
 
-st.set_page_config(page_title="Parametre ve Kod Eşleme | Martaş İkmal KDS",
-                   page_icon="⚙️", layout="wide")
+st.set_page_config(page_title="Parametre ve Kod Eşleme | Martaş İkmal KDS", page_icon=IKON, layout="wide")
 giris_gerekli(("Yonetici",))
 
 st.title("Parametre ve Kod Eşleme")

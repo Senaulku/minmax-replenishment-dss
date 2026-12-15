@@ -20,7 +20,10 @@ SELECT pg_terminate_backend(pid) FROM pg_stat_activity
  WHERE datname = 'martas_erp' AND pid <> pg_backend_pid();
 DROP DATABASE IF EXISTS martas_erp;
 CREATE DATABASE martas_erp;
+-- Tarihler uygulama veritabanıyla aynı saat diliminde üretilsin (gece yarısı kayması olmasın)
+ALTER DATABASE martas_erp SET timezone = 'Europe/Istanbul';
 \c martas_erp
+SET timezone = 'Europe/Istanbul';
 
 /* ---------- ERP / depo sisteminin kendi tabloları (alan adları ERP'ye özgü) ---------- */
 CREATE TABLE malzeme (

@@ -5,9 +5,11 @@ from io import BytesIO
 import pandas as pd
 import streamlit as st
 
+from ui import IKON
+
 from db import giris_gerekli, tablo
 
-st.set_page_config(page_title="Martaş İkmal KDS", page_icon="📦", layout="wide")
+st.set_page_config(page_title="Stok Durumu | Martaş İkmal KDS", page_icon=IKON, layout="wide")
 giris_gerekli(("Yonetici",))
 
 st.markdown(
@@ -34,6 +36,9 @@ st.markdown(
     .pill { display: inline-block; padding: 1px 10px; border-radius: 999px; font-weight: 700; font-size: 12px; }
     .pill.evet { background: #FBE3E3; color: #9B1C1C; }
     .pill.hayir { background: #E5F4E9; color: #17602F; }
+    .pill.kritik { background: #B3261E; color: #FFFFFF; }
+    .tablo tr.kritik td { background: #FDECEC; }
+    .tablo td.gun-acil { color: #B3261E; font-weight: 700; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -47,6 +52,7 @@ SORGU = """
 """
 KOLONLAR = ["Ürün Kodu", "Ürün Adı", "Mezanin", "B2B", "Günlük hız",
             "Aylık hız", "Min. stok", "Hedef stok", "İkmal?"]
+GOSTERILEN = KOLONLAR[:6] + ["Yeter (gün)"] + KOLONLAR[6:]
 
 
 def veri_getir() -> pd.DataFrame:
@@ -54,7 +60,9 @@ def veri_getir() -> pd.DataFrame:
     df.columns = KOLONLAR
     # Aylık hız görünümden gelir; yuvarlanmış günlük hız × 30 kullanılmaz
     df[["Günlük hız", "Aylık hız"]] = df[["Günlük hız", "Aylık hız"]].astype(float)
-    return df
+    # Mezanin stoğu mevcut satış hızıyla kaç gün yeter (satışı yoksa boş)
+    df["Yeter (gün)"] = (df["Mezanin"] / df["Günlük hız"].where(df["Günlük hız"] > 0)).round(1)
+    return df[GOSTERILEN]
 
 
 def ondalik(sayi: float) -> str:
@@ -86,31 +94,39 @@ if df.empty:
 
 # ---------- Ozet kartlari ----------
 gerekli = df["İkmal?"] == "Evet"
+kritik = gerekli & (df["B2B"] == 0)  # ikmal gerekiyor ama B2B'de stok yok
 kartlar = [
     ("Aktif ürün", len(df), ""),
     ("İkmal gereken", int(gerekli.sum()), "kirmizi"),
-    ("B2B stoğu 0 olan (ikmal gereken)", int((gerekli & (df["B2B"] == 0)).sum()), "kirmizi"),
+    ("Kritik: B2B stoğu 0 olan (ikmal gereken)", int(kritik.sum()), "kirmizi"),
 ]
 for kolon, (baslik, deger, sinif) in zip(st.columns(3), kartlar):
     kolon.markdown(f'<div class="kpi"><small>{baslik}</small><b class="{sinif}">{deger}</b></div>',
                    unsafe_allow_html=True)
 
 # ---------- Arama, filtre, disa aktarma ----------
+st.write("")
 k1, k2, k3 = st.columns([3.4, 1.8, 1], vertical_alignment="bottom")
-arama = k1.text_input("Ara (ürün kodu veya adı)", placeholder="ör. BOS-0986 veya balata").strip()
-yalniz_gerekli = k2.toggle("Yalnızca ikmal gerekenler")
+arama = k1.text_input("Ara (ürün kodu veya adı)", placeholder="ör. SAC-311902 veya balata").strip()
+filtre = k2.segmented_control("Göster", ["Tümü", "İkmal gereken", "Kritik"], default="Tümü",
+                              label_visibility="collapsed") or "Tümü"
 
-liste = df[gerekli] if yalniz_gerekli else df
+liste = {"Tümü": df, "İkmal gereken": df[gerekli], "Kritik": df[kritik]}[filtre]
 if arama:
     liste = liste[liste["Ürün Kodu"].str.contains(arama, case=False, regex=False, na=False)
                   | liste["Ürün Adı"].str.contains(arama, case=False, regex=False, na=False)]
-# ikmal gerekenler once
-liste = liste.sort_values(["İkmal?", "Ürün Kodu"], key=lambda s: s.replace({"Evet": "0", "Hayır": "1"}))
+# Sıra: kritik → ikmal gereken (en az gün yeten üstte) → diğerleri (ürün koduna göre)
+sira = pd.Series(2, index=liste.index)
+sira[liste["İkmal?"] == "Evet"] = 1
+sira[(liste["İkmal?"] == "Evet") & (liste["B2B"] == 0)] = 0
+gun_sira = liste["Yeter (gün)"].where(sira < 2)
+liste = liste.assign(_s=sira, _g=gun_sira).sort_values(["_s", "_g", "Ürün Kodu"], na_position="last") \
+             .drop(columns=["_s", "_g"])
 
 dosya = BytesIO()
 liste.to_excel(dosya, index=False, sheet_name="Stok Durumu")
-k3.download_button("⬇ Excel'e aktar", dosya.getvalue(), file_name="stok_durumu.xlsx",
-                   mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+k3.download_button("Excel'e aktar", dosya.getvalue(), file_name="stok_durumu.xlsx",
+                   mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", icon=":material/download:",
                    use_container_width=True)
 
 # ---------- Tablo ----------
@@ -122,12 +138,18 @@ basliklar = "".join(
     f'<th class="{"sol" if ad in ("Ürün Kodu", "Ürün Adı") else ""}">{ad}</th>' for ad in df.columns
 )
 satirlar = ""
-for kod, ad, mezanin, b2b, gunluk, aylik, minimum, hedef, ikmal in liste.itertuples(index=False, name=None):
-    sinif = "evet" if ikmal == "Evet" else "hayir"
+for kod, ad, mezanin, b2b, gunluk, aylik, gun, minimum, hedef, ikmal in liste.itertuples(index=False, name=None):
+    krit = ikmal == "Evet" and b2b == 0
+    sinif, etiket = ("kritik", "Kritik") if krit else (("evet", "Evet") if ikmal == "Evet" else ("hayir", "Hayır"))
+    gun_metin = "—" if pd.isna(gun) else f"{gun:.1f}".replace(".", ",")
+    gun_sinif = ' class="gun-acil"' if ikmal == "Evet" else ""
+    tr_sinif = ' class="kritik"' if krit else ""
     satirlar += (
-        f'<tr><td class="sol">{html.escape(str(kod))}</td><td class="sol">{html.escape(str(ad))}</td>'
+        f'<tr{tr_sinif}><td class="sol">{html.escape(str(kod))}</td>'
+        f'<td class="sol">{html.escape(str(ad))}</td>'
         f"<td>{mezanin}</td><td>{b2b}</td><td>{ondalik(gunluk)}</td><td>{ondalik(aylik)}</td>"
-        f'<td>{minimum}</td><td>{hedef}</td><td><span class="pill {sinif}">{ikmal}</span></td></tr>'
+        f"<td{gun_sinif}>{gun_metin}</td>"
+        f'<td>{minimum}</td><td>{hedef}</td><td><span class="pill {sinif}">{etiket}</span></td></tr>'
     )
 st.markdown(
     f'<div class="tablo-kutu"><table class="tablo"><thead><tr>{basliklar}</tr></thead>'
@@ -135,7 +157,9 @@ st.markdown(
     unsafe_allow_html=True,
 )
 st.markdown(
-    '<p class="alt">İkmal gerekenler üstte listelenir. Ürüne özel parametre yoksa genel varsayılan '
+    '<p class="alt">Sıralama: önce kritik ürünler (B2B\'de stok yok), sonra ikmal gerekenler '
+    "(stoğu en az gün yeten üstte). "
+    "Yeter (gün) = Mezanin ÷ günlük hız. Ürüne özel parametre yoksa genel varsayılan "
     f"(minimum {min_gun} gün, hedef {hedef_gun} gün) kullanılır.</p>",
     unsafe_allow_html=True,
 )

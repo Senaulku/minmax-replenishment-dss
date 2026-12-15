@@ -13,7 +13,7 @@ def hashle(sifre):
 
 
 kullanicilar = [
-    ("Yonetici Kullanici", "admin@martas.com.tr", "Admin123!", "Yonetici"),
+    ("Yönetici Kullanıcı", "admin@martas.com.tr", "Admin123!", "Yonetici"),
     ("Depo Personeli", "depo@martas.com.tr", "Depo123!", "DepoPersoneli"),
 ]
 

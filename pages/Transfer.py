@@ -4,9 +4,11 @@ import html
 import pandas as pd
 import streamlit as st
 
+from ui import IKON
+
 from db import get_connection, giris_gerekli, tablo
 
-st.set_page_config(page_title="Transfer Görevlerim | Martaş Otomotiv", page_icon="🚚", layout="wide")
+st.set_page_config(page_title="Transfer Görevlerim | Martaş İkmal KDS", page_icon=IKON, layout="wide")
 
 # Yalnızca DepoPersoneli bu sayfaya erişebilir.
 kullanici = giris_gerekli(("DepoPersoneli",))
@@ -107,6 +109,16 @@ except Exception as hata:
 if df.empty:
     st.info("Bekleyen transfer görevi yok.")
 else:
+    a1, a2 = st.columns([3, 1.4], vertical_alignment="bottom")
+    ara = a1.text_input("Ara", placeholder="Ürün kodu, ürün adı veya emir no").strip()
+    a2.markdown(f'<p class="sayfa-alt" style="text-align:right;margin:0 0 .6rem"><b>{len(df)}</b> görev bekliyor</p>',
+                unsafe_allow_html=True)
+    if ara:
+        df = df[df["Ürün Kodu"].astype(str).str.contains(ara, case=False, regex=False, na=False)
+                | df["Ürün Adı"].astype(str).str.contains(ara, case=False, regex=False, na=False)
+                | (df["Emir No"].astype(str) == ara.lstrip("#"))]
+        if df.empty:
+            st.info("Aramaya uyan görev yok.")
     for _, r in df.iterrows():
         tarih = (
             f'{r["Onay Tarihi"]:%d.%m.%Y %H:%M}'

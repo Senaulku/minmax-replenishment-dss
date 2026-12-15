@@ -8,3 +8,5 @@ venv/
 *.xlsx
 *.csv
 *.bak
+performans_sonuc.txt
+erp_senkron.log

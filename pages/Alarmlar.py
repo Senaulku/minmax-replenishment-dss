@@ -5,9 +5,11 @@ import re
 import pandas as pd
 import streamlit as st
 
+from ui import IKON
+
 from db import get_connection, giris_gerekli, tablo
 
-st.set_page_config(page_title="Kritik Stok Alarmları | Martaş Otomotiv", page_icon="⚠️", layout="wide")
+st.set_page_config(page_title="Kritik Stok Alarmları | Martaş İkmal KDS", page_icon=IKON, layout="wide")
 
 kullanici = giris_gerekli(("Yonetici",))
 
@@ -20,6 +22,12 @@ header[data-testid="stHeader"] { background: transparent; }
 .sayfa-baslik { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 700; color: #2B1A1F; margin: 0 0 2px; }
 .sayfa-alt { font-size: 14px; color: #6B5A5F; margin: 0 0 1rem; }
 .not { font-size: 12px; color: #6B5A5F; padding-top: 12px; }
+.ozet { border: 1px solid #E2E3E8; border-radius: 10px; padding: 8px 14px; }
+.ozet small { font-size: 13px; color: #62646C; }
+.ozet b { display: block; font-size: 26px; line-height: 1.2; color: #1F2024; }
+.ozet.kritik { border-color: #B3261E; background: #FCEEEE; }
+.ozet.kritik b, .ozet.kritik small { color: #B3261E; }
+.ozet.uyari b { color: #9A6700; }
 .stButton > button, .stDownloadButton > button { border-radius: 10px; min-height: 42px; font-weight: 600; }
 .stButton > button[kind="primary"] { background: #7A1531; border: none; color: #F8E4EA; }
 .stButton > button[kind="primary"]:hover { background: #5E102A; color: #fff; }
@@ -46,7 +54,11 @@ def kisa_mesaj(mesaj: str, kod: str) -> str:
     kisa = re.sub(r"B2B stoğu yetersizdir\. İhtiyaç: (\d+), mevcut B2B: (\d+), önerilen ikmal: (\d+)\.",
                   r"B2B yetersiz · İhtiyaç \1 · Mevcut B2B \2 · Önerilen \3", kisa)
     kisa = re.sub(r"B2B stoğu sıfırdır\. İhtiyaç miktarı: (\d+)\.", r"B2B stoğu yok · İhtiyaç \1", kisa)
-    return kisa
+    return re.sub(r"^(KRİTİK|UYARI): ", "", kisa)
+
+
+def seviye(mesaj: str) -> str:
+    return "KRİTİK" if str(mesaj).startswith("KRİTİK") else "UYARI"
 
 
 def alarmlari_kapat(idler: list[int]):
@@ -80,39 +92,65 @@ except Exception as hata:
 
 df["Tarih"] = pd.to_datetime(df["Tarih"]).dt.strftime("%d.%m.%Y %H:%M")
 df["Durum"] = df["Kapandi"].map(lambda k: "Kapandı" if k else "Açık")
-
-# ---------- Üst çubuk: toggle + Excel ----------
-sol, sag = st.columns([4, 1], vertical_alignment="center")
-with sol:
-    kapalilar = st.toggle("Kapatılmış alarmları da göster", value=False)
+df["Seviye"] = df["Mesaj"].map(seviye)
+df["_kritik"] = df["Mesaj"].astype(str).str.startswith("KRİTİK")
 
 acik = df[~df["Kapandi"].astype(bool)].copy()
 kapali = df[df["Kapandi"].astype(bool)].copy()
-liste = df if kapalilar else acik
+# Kritik alarmlar her zaman en üstte, sonra en yeni alarm
+acik = acik.sort_values(["_kritik", "Alarm No"], ascending=[False, False])
+
+# ---------- Özet: açık / kritik / uyarı ----------
+n_kritik = int(acik["_kritik"].sum())
+for kolon, (baslik, deger, sinif) in zip(st.columns(3), [
+        ("Açık alarm", len(acik), ""), ("Kritik (B2B'de stok yok)", n_kritik, "kritik" if n_kritik else ""),
+        ("Uyarı (B2B yetersiz)", len(acik) - n_kritik, "uyari")]):
+    kolon.markdown(f'<div class="ozet {sinif}"><small>{baslik}</small><b>{deger}</b></div>', unsafe_allow_html=True)
+st.write("")
+
+# ---------- Üst çubuk: filtre + toggle + Excel ----------
+sol, orta, sag = st.columns([2.2, 2, 1], vertical_alignment="center")
+with sol:
+    filtre = st.segmented_control("Göster", ["Tümü", "Yalnızca kritik", "Yalnızca uyarı"], default="Tümü",
+                                  label_visibility="collapsed") or "Tümü"
+with orta:
+    kapalilar = st.toggle("Kapatılmış alarmları da göster", value=False)
+if filtre == "Yalnızca kritik":
+    acik = acik[acik["_kritik"]]
+elif filtre == "Yalnızca uyarı":
+    acik = acik[~acik["_kritik"]]
+liste = pd.concat([acik, kapali]) if kapalilar else acik
 
 with sag:
     cikti = io.BytesIO()
-    liste.drop(columns=["Kapandi"]).to_excel(cikti, index=False, sheet_name="Alarmlar")
-    st.download_button("⬇ Excel'e aktar", data=cikti.getvalue(), file_name="kritik_stok_alarmlari.xlsx",
-                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    liste.drop(columns=["Kapandi", "_kritik"])[["Alarm No", "Seviye", "Ürün Kodu", "Mesaj", "Tarih", "Durum"]] \
+        .to_excel(cikti, index=False, sheet_name="Alarmlar")
+    st.download_button("Excel'e aktar", data=cikti.getvalue(), file_name="kritik_stok_alarmlari.xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", icon=":material/download:",
                        use_container_width=True)
 
 SUTUNLAR = {"Alarm No": st.column_config.NumberColumn(width="small"),
+            "Seviye": st.column_config.TextColumn(width="small"),
             "Ürün Kodu": st.column_config.TextColumn(width="medium"),
             "Mesaj": st.column_config.TextColumn(width="large"),
-            "Tarih": st.column_config.TextColumn(width="small")}
+            "Tarih": st.column_config.TextColumn(width="medium")}
 
 # ---------- Açık alarmlar (yalnızca bunlar seçilebilir) ----------
 if acik.empty:
-    st.success("Şu an açık alarm yok.")
+    st.success("Şu an açık alarm yok." if filtre == "Tümü" else "Bu filtrede açık alarm yok.")
     secili = []
 else:
-    gorunum = acik[["Alarm No", "Ürün Kodu", "Mesaj", "Tarih"]].copy()
+    gorunum = acik[["Seviye", "Ürün Kodu", "Mesaj", "Tarih", "Alarm No"]].copy()
     gorunum["Mesaj"] = [kisa_mesaj(m, k) for m, k in zip(gorunum["Mesaj"], gorunum["Ürün Kodu"])]
     gorunum.insert(0, "Seç", False)
 
+    # Seviye hücresi renkli: kritik kırmızı, uyarı amber (emoji yerine)
+    renk = {"KRİTİK": "background-color:#B3261E;color:#FFFFFF;font-weight:700",
+            "UYARI": "background-color:#FBEBC5;color:#8A5A00;font-weight:600"}
+    stilli = gorunum.style.map(lambda v: renk.get(v, ""), subset=["Seviye"])
+
     duzenlenen = st.data_editor(
-        gorunum, hide_index=True, use_container_width=True, key="alarm_tablo",
+        stilli, hide_index=True, use_container_width=True, key="alarm_tablo",
         disabled=[c for c in gorunum.columns if c != "Seç"],
         column_config={"Seç": st.column_config.CheckboxColumn("", width="small"), **SUTUNLAR},
     )
@@ -148,6 +186,6 @@ if kapalilar:
     if kapali.empty:
         st.info("Kapatılmış alarm yok.")
     else:
-        gecmis = kapali[["Alarm No", "Ürün Kodu", "Mesaj", "Tarih"]].copy()
+        gecmis = kapali[["Seviye", "Ürün Kodu", "Mesaj", "Tarih", "Alarm No"]].copy()
         gecmis["Mesaj"] = [kisa_mesaj(m, k) for m, k in zip(gecmis["Mesaj"], gecmis["Ürün Kodu"])]
         st.dataframe(gecmis, hide_index=True, use_container_width=True, column_config=SUTUNLAR)

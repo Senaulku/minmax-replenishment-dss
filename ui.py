@@ -2,7 +2,14 @@
 # ui.py - ortak yan menu (sidebar) ve ortak sayfa stili
 
 import html
+import json
+
 import streamlit as st
+import streamlit.components.v1 as components
+from pathlib import Path
+
+# Tüm sayfalarda aynı sekme simgesi (bordo "M")
+IKON = str(Path(__file__).parent / "assets" / "favicon.png")
 
 
 # (dosya yolu, etiket, izinli roller)
@@ -27,6 +34,12 @@ DEPO_ADI = "Gebze Deposu (1044)"
 
 STIL = """
 <style>
+
+/* ---------- Streamlit'in Türkçeleştirilemeyen öğeleri ---------- */
+[data-testid="stHeaderActionElements"] { display: none !important; }   /* başlık bağlantı simgesi */
+.vega-embed .vega-actions, .vega-embed > details { display: none !important; }  /* grafik menüsü */
+[data-testid="stStatusWidget"] { visibility: hidden; }                   /* "Running..." göstergesi */
+div[data-testid="stElementContainer"]:has(iframe[title="st.iframe"]) { display: none; }  /* çeviri bileşeni */
 
 /* ---------- Genel sayfa ---------- */
 .stApp {
@@ -164,6 +177,133 @@ section[data-testid="stSidebar"] .st-key-cikis_dugmesi button:hover {
 """
 
 
+# ---------------------------------------------------------------------
+# Arayüzü tamamen Türkçe göstermek: Streamlit'in kendi (İngilizce) metinleri
+# tarayıcıda Türkçeye çevrilir. Tablo menüleri, araç çubuğu ipuçları, seçim kutusu
+# ipuçları ve tarih seçici takvimi bu yolla Türkçe görünür.
+# ---------------------------------------------------------------------
+CEVIRI = {
+    # Tablo araç çubuğu ve sütun menüsü
+    "Download as CSV": "CSV olarak indir", "Search": "Ara", "Fullscreen": "Tam ekran",
+    "Close fullscreen": "Tam ekrandan çık", "Show/hide columns": "Sütunları göster/gizle",
+    "Sort ascending": "Artan sırala", "Sort descending": "Azalan sırala", "Autosize": "Otomatik genişlik",
+    "Pin column": "Sütunu sabitle", "Unpin column": "Sabitlemeyi kaldır", "Hide column": "Sütunu gizle",
+    "Format": "Biçim", "Automatic": "Otomatik", "Localized": "Yerel", "Plain": "Düz", "Compact": "Kısa",
+    "Scientific": "Bilimsel", "Engineering": "Mühendislik", "Percent": "Yüzde", "Accounting": "Muhasebe",
+    "Dollar": "Dolar", "Euro": "Euro", "Yen": "Yen", "Calendar": "Takvim", "Relative": "Göreli",
+    "Distance": "Uzaklık", "Show all": "Tümünü göster", "Hide all": "Tümünü gizle",
+    "Clear selection": "Seçimi temizle", "Copy": "Kopyala", "Add row": "Satır ekle",
+    "Delete row": "Satırı sil", "Delete rows": "Satırları sil", "Show data": "Veriyi göster",
+    # Seçim kutuları, sayı girişi, dosya yükleme
+    "Choose an option": "Seçiniz", "Choose options": "Seçiniz", "No results": "Sonuç yok",
+    "Clear all": "Tümünü temizle", "Selected values": "Seçilenler", "Select all": "Tümünü seç",
+    "Increment": "Artır", "Decrement": "Azalt", "Open": "Aç", "Close": "Kapat", "Clear": "Temizle",
+    "Remove": "Kaldır", "Press Enter to apply": "Uygulamak için Enter'a basın",
+    "Press Enter to submit form": "Göndermek için Enter'a basın", "Browse files": "Dosya seç",
+    "Drag and drop file here": "Dosyayı buraya sürükleyin", "Drag and drop files here": "Dosyaları buraya sürükleyin",
+    "Upload": "Yükle", "Delete": "Sil", "Sidebar": "Yan menü", "file upload": "dosya yükleme",
+    # Kenar çubuğu ve durum göstergesi
+    "Collapse sidebar": "Menüyü daralt", "Expand sidebar": "Menüyü genişlet", "Running...": "Çalışıyor...",
+    "Stop": "Durdur",
+    # Tarih seçici
+    "Choose date": "Tarih seçin", "Choose date range": "Tarih aralığı seçin",
+    "Previous month.": "Önceki ay", "Next month.": "Sonraki ay", "Date range": "Hazır aralık",
+    "Select...": "Seçin...", "Past Week": "Son 1 hafta", "Past Month": "Son 1 ay", "Past 3 Months": "Son 3 ay",
+    "Past 6 Months": "Son 6 ay", "Past Year": "Son 1 yıl", "Past 2 Years": "Son 2 yıl",
+    "January": "Ocak", "February": "Şubat", "March": "Mart", "April": "Nisan", "May": "Mayıs",
+    "June": "Haziran", "July": "Temmuz", "August": "Ağustos", "September": "Eylül",
+    "October": "Ekim", "November": "Kasım", "December": "Aralık",
+}
+
+# Kalıplı metinler: (düzenli ifade, Türkçe karşılık)
+KALIP = [
+    [r"^Remove (.+)$", "Kaldır: $1"],
+    [r"^Help for (.+)$", "$1 için yardım"],
+    [r"^Limit (\d+)MB per file(.*)$", "Dosya başına en fazla $1 MB$2"],
+    [r"^(\d+)MB per file(.*)$", "Dosya başına en fazla $1 MB$2"],
+    [r"^(\S+) files are not allowed\.?$", "$1 dosyaları desteklenmiyor."],
+    [r"^File must be (.+)$", "Dosya türü şunlardan biri olmalı: $1"],
+    [r"^File must be (\d+(?:\.\d+)?)\s?MB or smaller\.?$", "Dosya en fazla $1 MB olmalı."],
+    [r"^(\d+) rows?$", "$1 satır"],
+    [r"^day, (.+) start date$", "$1 başlangıç günü"], [r"^day, (.+) end date$", "$1 bitiş günü"],
+    [r"^month, (.+) start date$", "$1 başlangıç ayı"], [r"^month, (.+) end date$", "$1 bitiş ayı"],
+    [r"^year, (.+) start date$", "$1 başlangıç yılı"], [r"^year, (.+) end date$", "$1 bitiş yılı"],
+    [r"^(.+) start date$", "$1 başlangıç tarihi"], [r"^(.+) end date$", "$1 bitiş tarihi"],
+    [r"^(January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})$", "AY $2"],
+]
+
+# Ana sayfada (window.parent) çalışan çeviri kodu; sayfa değişse de çalışmaya devam eder.
+_ANA_KOD = r"""(function () {
+  const SOZ = __SOZ__, KALIP = __KALIP__.map(k => [new RegExp(k[0]), k[1]]);
+  const AY = {January:'Ocak',February:'Şubat',March:'Mart',April:'Nisan',May:'Mayıs',June:'Haziran',
+              July:'Temmuz',August:'Ağustos',September:'Eylül',October:'Ekim',November:'Kasım',December:'Aralık'};
+  function cevir(t) {
+    if (!t) return t;
+    const s = t.trim();
+    if (!s) return t;
+    if (Object.prototype.hasOwnProperty.call(SOZ, s)) return t.replace(s, SOZ[s]);
+    for (const [re, k] of KALIP) {
+      const m = s.match(re);
+      if (m) {
+        let y = k.replace(/[$](\d)/g, (_, i) => m[+i] || '');
+        if (y.startsWith('AY ')) y = (AY[m[1]] || m[1]) + y.slice(2);
+        return t.replace(s, y);
+      }
+    }
+    return t;
+  }
+  function isle() {
+    const kok = document.body;
+    const yur = document.createTreeWalker(kok, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = yur.nextNode())) {
+      const p = n.parentElement;
+      if (!p || p.closest('[data-testid="stMarkdownContainer"], textarea, input, [contenteditable]')) continue;
+      const y = cevir(n.nodeValue);
+      if (y !== n.nodeValue) n.nodeValue = y;
+    }
+    // Takvim gün başlıkları (Pazar ile başlayan 7 tek harfli sütun)
+    for (const tr of kok.querySelectorAll('tr')) {
+      const th = [...tr.children].filter(e => e.tagName === 'TH');
+      if (th.length === 7 && th.every(e => /^[SMTWF]$/.test(e.textContent.trim())))
+        th.forEach((e, i) => { e.textContent = ['Pz', 'Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct'][i]; });
+    }
+    for (const e of kok.querySelectorAll('[title],[aria-label],[placeholder]')) {
+      for (const a of ['title', 'aria-label', 'placeholder']) {
+        const v = e.getAttribute(a);
+        if (v) { const y = cevir(v); if (y !== v) e.setAttribute(a, y); }
+      }
+    }
+  }
+  window.__trCeviri = isle;
+  isle();
+  let bekliyor = false;
+  new MutationObserver(() => {
+    if (bekliyor) return;
+    bekliyor = true;
+    requestAnimationFrame(() => { bekliyor = false; isle(); });
+  }).observe(document.body, {subtree: true, childList: true, characterData: true,
+                             attributes: true, attributeFilter: ['title', 'aria-label', 'placeholder']});
+})();"""
+
+_CEVIRI_JS = """<script>
+(function () {
+  const w = window.parent, d = w.document;
+  if (w.__trCeviri) { w.__trCeviri(); return; }
+  const sc = d.createElement('script');
+  sc.textContent = __KOD__;
+  d.head.appendChild(sc);
+})();
+</script>"""
+
+
+def turkce_arayuz():
+    """Streamlit'in yerleşik İngilizce metinlerini tarayıcıda Türkçeye çevirir (görünmez bileşen)."""
+    kod = (_ANA_KOD.replace("__SOZ__", json.dumps(CEVIRI, ensure_ascii=False))
+                   .replace("__KALIP__", json.dumps(KALIP, ensure_ascii=False)))
+    components.html(_CEVIRI_JS.replace("__KOD__", json.dumps(kod, ensure_ascii=False)), height=0)
+
+
 def _aktif_mi(yol: str) -> bool:
     """Adres cubugundaki sayfa bu menu ogesi mi?"""
 
@@ -182,6 +322,7 @@ def sidebar_goster(kullanici: dict):
     """Yan menuyu cizer: depo, kullanici, rolune uygun ekranlar ve cikis."""
 
     st.markdown(STIL, unsafe_allow_html=True)
+    turkce_arayuz()
 
     rol = ROL_ADI.get(
         kullanici["rol"],
@@ -226,7 +367,7 @@ def sidebar_goster(kullanici: dict):
                     st.caption(f"{etiket} (yakında)")
 
         # Cikis dugmesi
-        if st.button("⎋ Çıkış", key="cikis_dugmesi"):
+        if st.button("Çıkış", key="cikis_dugmesi", icon=":material/logout:"):
 
             st.session_state.pop("kullanici", None)
 

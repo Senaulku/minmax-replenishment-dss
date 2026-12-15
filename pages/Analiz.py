@@ -4,9 +4,11 @@ from io import BytesIO
 import pandas as pd
 import streamlit as st
 
+from ui import IKON
+
 from db import giris_gerekli, tablo
 
-st.set_page_config(page_title="Analiz | Martaş İkmal KDS", page_icon="📊", layout="wide")
+st.set_page_config(page_title="Analiz ve Raporlar | Martaş İkmal KDS", page_icon=IKON, layout="wide")
 giris_gerekli(("Yonetici",))
 
 st.markdown(
@@ -58,13 +60,20 @@ def excel(df: pd.DataFrame, ad: str):
         if pd.api.types.is_datetime64_any_dtype(cikti[kolon]):
             cikti[kolon] = cikti[kolon].dt.strftime("%d.%m.%Y %H:%M")
     cikti.to_excel(dosya, index=False, sheet_name=ad[:31])
-    st.download_button("⬇ Excel'e aktar", dosya.getvalue(), file_name=f"{ad}.xlsx", key=f"x_{ad}",
-                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    st.download_button("Excel'e aktar", dosya.getvalue(), file_name=f"{ad}.xlsx", key=f"x_{ad}",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", icon=":material/download:")
 
 
 def goster(df: pd.DataFrame, **ayar):
     # Boş satır göstermemek için yükseklik satır sayısına göre; boş değerler "—"
     yukseklik = min(440, 38 + 35 * max(len(df), 1))
+    # Ondalıklar Türkçe biçimde (2,35; binlik ayırıcı nokta): tarayıcı diline göre "localized"
+    df = df.copy()
+    for kolon in df.columns:
+        if kolon not in ayar and (pd.api.types.is_float_dtype(df[kolon]) or df[kolon].dtype == object
+                                  and df[kolon].map(lambda v: hasattr(v, "as_tuple")).any()):
+            df[kolon] = pd.to_numeric(df[kolon], errors="coerce").round(2)
+            ayar[kolon] = st.column_config.NumberColumn(format="localized")
     st.dataframe(df, hide_index=True, use_container_width=True, height=yukseklik, column_config=ayar)
 
 
@@ -85,9 +94,7 @@ with s1:
                  ("Satışı olmayan", int((df["Durum"] == "Satış yok").sum()), "")])
         sadece_acil = st.toggle("Yalnızca acil ürünler", value=True)
         liste = df[df["Durum"] == "Acil"] if sadece_acil else df
-        goster(liste,
-               **{"Günlük hız": st.column_config.NumberColumn(format="%.2f"),
-                  "Yeterlilik (gün)": st.column_config.NumberColumn(format="%.1f")})
+        goster(liste)
         excel(liste, "aciliyet_sirasi")
 
 # ---------- 2. Stok mutabakatı (IKM-İG-7.6 a) ----------
@@ -155,7 +162,7 @@ with s5:
         else:
             genel = df.iloc[0]
             kartlar([("Tamamlanan emir", int(genel["Tamamlanan emir"]), ""),
-                     ("Ort. onay süresi", f'{float(genel["Ort. onay süresi (dk)"]):.1f} dk', ""),
-                     ("Ort. transfer süresi", f'{float(genel["Ort. transfer süresi (dk)"]):.1f} dk', "")])
+                     ("Ort. onay süresi", f'{float(genel["Ort. onay süresi (dk)"]):.1f} dk'.replace(".", ","), ""),
+                     ("Ort. transfer süresi", f'{float(genel["Ort. transfer süresi (dk)"]):.1f} dk'.replace(".", ","), "")])
             goster(df)
             excel(df, "emir_sureleri")

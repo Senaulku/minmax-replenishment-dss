@@ -9,7 +9,8 @@ altına düştüğünde sistem B2B (yedek) alanından ikmal önerisi üretir. Y�
 transferi yapar; her adım stok hareketi ve denetim kaydı olarak saklanır.
 
 Eskişehir Osmangazi Üniversitesi · Bilgisayar Mühendisliği · Veri Tabanı Yönetim Sistemleri dersi dönem projesi
-(A Şubesi, Grup 9). Gerçek firma verisi Martaş Otomotiv'den alınmıştır; veri seti bu repoda yer almaz.
+(A Şubesi, Grup 9). Gerçek firma verisi Martaş Otomotiv'den alınmıştır. Veri setleri teslim paketinde
+`veri/` (100 gerçek ürün) ve `veri_buyuk/` (2.000 ürün, 180 gün) klasörlerindedir; GitHub reposuna konmaz.
 
 ---
 
@@ -28,14 +29,14 @@ Eskişehir Osmangazi Üniversitesi · Bilgisayar Mühendisliği · Veri Tabanı 
 
 | Rol | Ekran | İşlev |
 |---|---|---|
-| Yönetici | Stok Durumu | Ürün bazında stok, satış hızı, Min/Hedef stok ve ikmal ihtiyacı; arama, filtre, Excel'e aktarma |
+| Yönetici | Stok Durumu | Ürün bazında stok, satış hızı, stoğun kaç gün yeteceği, Min/Hedef stok ve ikmal ihtiyacı; kritik ürünler en üstte ve vurgulu; Tümü / İkmal gereken / Kritik filtresi, arama, Excel'e aktarma |
 | Yönetici | Veri Yükleme | ERP veritabanından tek tıkla veri alma; dış sistem dosyalarını yükleme, doğrulama özeti, hatalı satırlar ve Excel çıktısı |
 | Yönetici | Parametre ve Kod Eşleme | Genel / ürüne özel Min-Max gün değerleri, dış sistem ürün kodu eşlemeleri (tek tek ya da Excel ile toplu) |
-| Yönetici | İkmal Önerileri | Öneri üretme, toplu onay / red, durum filtresi |
-| Yönetici | Kritik Stok Alarmları | B2B stoğu yetersiz ürünler; alarm kapatma ve geçmiş |
+| Yönetici | İkmal Önerileri | Öneri üretme; en acil emir en üstte; sayfalar arası seçim ve "tümünü seç" ile toplu onay / red; durum filtresi, kod veya adla arama |
+| Yönetici | Kritik Stok Alarmları | B2B stoğu yetersiz ürünler; kritik / uyarı ayrımı ve filtresi, alarm kapatma ve geçmiş |
 | Yönetici | Hareket ve Denetim | Stok hareketleri ve denetim günlüğü (salt okunur); Excel ve JSON çıktısı |
 | Yönetici | Analiz ve Raporlar | Aciliyet sırası, stok mutabakatı, kaynak bazında aktarım hataları, kronik alarmlar, emir süreleri |
-| Depo Personeli | Transfer Görevlerim | Onaylanmış görevleri tamamlama |
+| Depo Personeli | Transfer Görevlerim | Onaylanmış görevleri arama ve onay adımıyla tamamlama |
 
 ## Veritabanı tasarımı (öne çıkanlar)
 
@@ -60,9 +61,10 @@ PostgreSQL 16 (PL/pgSQL, postgres_fdw) · Python 3.11+ · Streamlit · psycopg 3
 ├── email_notifications.py    Alarm ve hatalı aktarım e-posta bildirimleri
 ├── make_user.py              Kullanıcı ekleme betiği (PBKDF2)
 ├── erp_senkron.py            ERP veritabanından otomatik alma (zamanlanmış görev)
+├── PERFORMANS_TESTI.md       EXPLAIN ANALYZE ve eşzamanlılık testi rehberi (performans_testi.ps1)
 ├── pages/                    8 ekran
 ├── sql/                      Şema, roller, yordamlar, doğrulama, analitik görünümler, ERP bağlantısı, performans ve testler
-├── erp/                      Demo için ERP simülasyon veritabanı (martas_erp)
+├── erp/                      Demo için ERP simülasyon veritabanı (martas_erp; 100 ve 2.000 ürünlük sürüm)
 ├── .streamlit/               config.toml, secrets.example.toml
 ├── requirements.txt
 └── KURULUM.md                Adım adım kurulum (Windows)
@@ -88,9 +90,10 @@ python -m streamlit run app.py
 
 ## Ekip
 
-| Üye | Görev |
-|---|---|
-| Sena Ülkü | Veritabanı mimarı / sistem analisti: şema, kısıtlar, tetikleyiciler, yordamlar, test betikleri, gereksinim raporu |
-| Mariam Saied | Uygulama geliştirme: Streamlit arayüzü ve veritabanı entegrasyonu |
+| Üye | Öğrenci No | Görev |
+|---|---|---|
+| Sena Ülkü | 152120231128 | Veritabanı Mimarı ve Sistem Analisti |
+| Mariam Saied Abdelhammed Mahmoud İbrahim | 152120231133 | Veri Entegrasyonu ve Test |
+| Nazanin Safari | 152120241116 | Grup Koordinatörü – Veri Bütünlüğü ve Dokümantasyon |
 
 Ders: Veri Tabanı Yönetim Sistemleri · Prof. Dr. Ahmet Yazıcı · ESOGÜ Bilgisayar Mühendisliği · 2026-27 Güz

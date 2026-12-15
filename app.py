@@ -1,14 +1,10 @@
 # app.py - Ekran 1: Giris ve rol kontrolu (IKM-KA-001)
 import streamlit as st
-from db import giris_yap
-from ui import sidebar_goster
 
-st.set_page_config(
-    page_title="Martaş İkmal KDS",
-    page_icon="📦",
-    layout="wide",
-    initial_sidebar_state="auto",
-)
+from db import giris_yap
+from ui import IKON, sidebar_goster
+
+st.set_page_config(page_title="Martaş İkmal KDS", page_icon=IKON, layout="wide", initial_sidebar_state="auto")
 
 # ---------- Stil ----------
 st.markdown(
@@ -113,8 +109,9 @@ with sol:
                 try:
                     sonuc = giris_yap(email.strip(), sifre)
                 except Exception as hata:
-                    hata_mesaji = "Veritabanına bağlanılamadı. db.py ayarlarını kontrol edin."
-                    st.caption(str(hata))
+                    print("Giriş sırasında veritabanı hatası:", hata)
+                    hata_mesaji = ("Veritabanına bağlanılamadı. PostgreSQL servisinin çalıştığını ve "
+                                   ".streamlit/secrets.toml içindeki veritabanı ayarlarını kontrol edin.")
                 else:
                     if sonuc is None:
                         hata_mesaji = "E-posta veya şifre hatalı ya da kullanıcı pasif."
@@ -146,4 +143,4 @@ with sag:
         "</div>"
         '<p class="not">Giriş yaptığınızda yalnızca rolünüze ait ekranlar gösterilir.</p>',
         unsafe_allow_html=True,
-    )
+    )
