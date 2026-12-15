@@ -63,6 +63,7 @@ PostgreSQL 16 (PL/pgSQL, postgres_fdw) · Python 3.11+ · Streamlit · psycopg 3
 ├── erp_senkron.py            ERP veritabanından otomatik alma (zamanlanmış görev)
 ├── PERFORMANS_TESTI.md       EXPLAIN ANALYZE ve eşzamanlılık testi rehberi (performans_testi.ps1)
 ├── pages/                    8 ekran
+├── assets/                   Sekme simgesi (favicon)
 ├── sql/                      Şema, roller, yordamlar, doğrulama, analitik görünümler, ERP bağlantısı, performans ve testler
 ├── erp/                      Demo için ERP simülasyon veritabanı (martas_erp; 100 ve 2.000 ürünlük sürüm)
 ├── .streamlit/               config.toml, secrets.example.toml
@@ -90,10 +91,10 @@ python -m streamlit run app.py
 
 ## Ekip
 
-| Üye | Öğrenci No | Görev |
-|---|---|---|
-| Sena Ülkü | 152120231128 | Veritabanı Mimarı ve Sistem Analisti |
-| Mariam Saied Abdelhammed Mahmoud İbrahim | 152120231133 | Veri Entegrasyonu ve Test |
-| Nazanin Safari | 152120241116 | Grup Koordinatörü – Veri Bütünlüğü ve Dokümantasyon |
+| Üye | Görev |
+|---|---|
+| Sena Ülkü | Veritabanı Mimarı ve Sistem Analisti |
+| Mariam Saied Abdelhammed Mahmoud İbrahim | Veri Entegrasyonu ve Test |
+| Nazanin Safari | Grup Koordinatörü – Veri Bütünlüğü ve Dokümantasyon |
 
 Ders: Veri Tabanı Yönetim Sistemleri · Prof. Dr. Ahmet Yazıcı · ESOGÜ Bilgisayar Mühendisliği · 2026-27 Güz
