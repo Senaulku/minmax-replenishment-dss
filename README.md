@@ -20,7 +20,7 @@ Eskişehir Osmangazi Üniversitesi · Bilgisayar Mühendisliği · Veri Tabanı 
 |---|---|
 | 1. Veri aktarımı | ERP ve depo stok sisteminin veritabanından doğrudan (`postgres_fdw`, zamanlanmış görevle her gece) ya da Excel/CSV dosyasıyla gelen veri önce ara tablolara (staging) alınır, satır satır doğrulanır; yalnızca hatasız satırlar ana tablolara aktarılır, hatalı satırlar nedenleriyle raporlanır. |
 | 2. Satış hızı | Her ürün için bugün hariç son *N* günün (varsayılan 30) ortalama günlük satışı hesaplanır. |
-| 3. Dinamik eşikler | `Minimum stok = ⌈hız × MinGün⌉`, `Hedef stok = ⌈hız × HedefGün⌉`. Gün değerleri genel ya da ürüne özel olarak ayarlanabilir. |
+| 3. Dinamik eşikler | `Minimum stok = ⌈hız × MinGün⌉`, `Hedef stok = ⌈hız × HedefGün⌉` (hız = dönem satışı / N, yuvarlanmamış). Gün değerleri genel ya da ürüne özel olarak ayarlanabilir. |
 | 4. İkmal önerisi | Mezanin stoğu minimumun altına düşen ürün için `MIN(Hedef − Mezanin, B2B)` adet önerilir. B2B yetmezse öneri "kısmi" olur ve alarm açılır. |
 | 5. Onay ve transfer | Yönetici öneriyi onaylar ya da reddeder; depo personeli onaylanan görevi tamamlar, stok tek bir işlemde (transaction) güncellenir. |
 | 6. İzlenebilirlik | Her stok değişikliği ve emir durumu değişikliği değiştirilemez denetim günlüğüne yazılır. |
@@ -41,7 +41,7 @@ Eskişehir Osmangazi Üniversitesi · Bilgisayar Mühendisliği · Veri Tabanı 
 ## Veritabanı tasarımı (öne çıkanlar)
 
 - **16 tablo**: ürün, stok, satış, ikmal emri, alarm, stok hareketi, denetim günlüğü, parametre, kod eşleme, kullanıcı, staging tabloları ve aktarım kayıtları
-- **Görünümler**: `vw_GunlukSatisHizi`, `vw_AylikSatisHizi`, `vw_StokDurumu` (eşikler yuvarlamasız hesaplanır, kayıt tutulmaz, her sorguda günceldir) ve 5 analitik görünüm (aciliyet sırası, stok mutabakatı, aktarım hataları, kronik alarmlar, emir süreleri)
+- **Görünümler**: `vw_GunlukSatisHizi`, `vw_AylikSatisHizi`, `vw_StokDurumu` (eşikler yuvarlanmış günlük hızdan değil ham satış toplamından hesaplanır, yalnızca sonuç yukarı yuvarlanır; kayıt tutulmaz, her sorguda günceldir) ve 5 analitik görünüm (aciliyet sırası, stok mutabakatı, aktarım hataları, kronik alarmlar, emir süreleri)
 - **Saklı yordamlar**: `sp_ExcelVeriDogrula` (doğrulama ve aktarım), `sp_IkmalOnerisiUret` (küme tabanlı öneri üretimi), `sp_EmirKararVer` (onay / red), `sp_TransferYap` (tek transaction içinde transfer), `sp_ErpSenkronize` (ERP veritabanından artımlı veri alma)
 - **Tetikleyiciler**: emir durum geçişleri ve rol kontrolü, stok ve emir denetimi, `Satis` / `StokHareketi` / `DenetimLog` tablolarının değiştirilemezliği (UPDATE, DELETE ve TRUNCATE engeli), genel parametrenin korunması
 - **Performans**: `ix_satis_tarih` kapsayan indeksiyle satış hızı dönemi Index Only Scan ile okunur; 1 milyon satış satırında Stok Durumu sorgusu ~40 ms (`EXPLAIN ANALYZE`, `sql/grp_A_9_PostgreSQL_Performans.sql`)
