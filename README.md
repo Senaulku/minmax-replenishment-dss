@@ -14,6 +14,22 @@ Repodaki veriler gerçek firma verisi değildir; demo için üretilmiş simülas
 
 ---
 
+## Ekran görüntüleri · Screenshots
+
+**Stok Durumu** · Stock status with dynamic Min-Max thresholds
+
+![Stok Durumu ekranı](assets/screenshots/stok-durumu.png)
+
+**İkmal Önerileri** · Replenishment proposals with bulk approval
+
+![İkmal Önerileri ekranı](assets/screenshots/ikmal-onerileri.png)
+
+**Analiz ve Raporlar** · Urgency ranking and reports
+
+![Analiz ve Raporlar ekranı](assets/screenshots/analiz.png)
+
+---
+
 ## English summary
 
 When stock in the Mezzanine picking area falls below a minimum calculated from recent sales, the system proposes a
@@ -88,7 +104,7 @@ PostgreSQL 16 (PL/pgSQL, postgres_fdw) · Python 3.11+ · Streamlit · psycopg 3
 ├── erp_senkron.py            ERP veritabanından otomatik alma (zamanlanmış görev)
 ├── PERFORMANS_TESTI.md       EXPLAIN ANALYZE ve eşzamanlılık testi rehberi (performans_testi.ps1)
 ├── pages/                    8 ekran
-├── assets/                   Sekme simgesi (favicon)
+├── assets/                   Sekme simgesi (favicon) ve ekran görüntüleri
 ├── sql/                      Şema, roller, yordamlar, doğrulama, analitik görünümler, ERP bağlantısı, performans ve testler
 ├── erp/                      Demo için ERP simülasyon veritabanı (martas_erp; 100 ve 2.000 ürünlük sürüm)
 ├── .streamlit/               config.toml, secrets.example.toml
