@@ -4,9 +4,8 @@
    VTYS A Grubu – Grup 9          Platform: PostgreSQL 15+
    ---------------------------------------------------------------------
    Firmanın ERP (SAP) ve depo stok sistemini temsil eden AYRI veritabanı.
-   İçerik: 100 firma ürünü (Martaş SAP stok listesi / satış raporu) +
-   1,900 türetilmiş ürün (gerçek marka adları ve marka numaralandırma düzeni,
-   numaralar türetilmiştir). Ayrıntı: VTYS_Final_Buyuk_Veri_Paketi/00_Veri_Seti_Aciklama.xlsx
+   İçerik: 2,000 malzeme, 180 gün. Veriler gerçek firma verisi değildir;
+   demo için üretilmiş simülasyon verisidir.
 
    Çalıştırma (postgres kullanıcısıyla; mevcut martas_erp silinip yeniden kurulur):
      psql -U postgres -P pager=off -f erp\grp_A_9_ERP_Simulasyon_Buyuk.sql

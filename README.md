@@ -9,8 +9,8 @@ altına düştüğünde sistem B2B (yedek) alanından ikmal önerisi üretir. Y�
 transferi yapar; her adım stok hareketi ve denetim kaydı olarak saklanır.
 
 Eskişehir Osmangazi Üniversitesi · Bilgisayar Mühendisliği · Veri Tabanı Yönetim Sistemleri dersi dönem projesi
-(A Şubesi, Grup 9). Gerçek firma verisi Martaş Otomotiv'den alınmıştır. Veri setleri teslim paketinde
-`veri/` (100 gerçek ürün) ve `veri_buyuk/` (2.000 ürün, 180 gün) klasörlerindedir; GitHub reposuna konmaz.
+(A Şubesi, Grup 9). Proje, Martaş Otomotiv'in depo ikmal senaryosuna göre geliştirilmiştir.
+Repodaki veriler gerçek firma verisi değildir; demo için üretilmiş simülasyon verisidir (`erp/`, 100 ve 2.000 ürün).
 
 ---
 
