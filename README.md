@@ -98,3 +98,13 @@ python -m streamlit run app.py
 | Nazanin Safari | Grup Koordinatörü – Veri Bütünlüğü ve Dokümantasyon |
 
 Ders: Veri Tabanı Yönetim Sistemleri · Prof. Dr. Ahmet Yazıcı · ESOGÜ Bilgisayar Mühendisliği · 2026-27 Güz
+
+## My role (Sena Ülkü)
+
+**Database architect, system analyst and final application developer**
+
+- Designed the PostgreSQL schema and wrote the test scripts
+- Built the 2,000-product, 180-day ERP simulation database
+- Connected the app to the ERP database with `postgres_fdw` and a scheduled sync
+- Finalized the Streamlit app: analytics page, bulk approval, critical-stock alerts, detailed e-mail notifications
+- Tuned and tested query performance
