@@ -97,7 +97,7 @@ with sol:
         )
 
         with st.form("giris_formu", border=False):
-            email = st.text_input("E-posta", placeholder="ornek@martas.com.tr")
+            email = st.text_input("E-posta", placeholder="ornek@example.com")
             sifre = st.text_input("Şifre", type="password")
             gonder = st.form_submit_button("Giriş Yap", use_container_width=True)
 

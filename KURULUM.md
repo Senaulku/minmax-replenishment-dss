@@ -51,37 +51,23 @@ Tarayıcıda `http://localhost:8501` açılır.
 
 | Rol | E-posta | Şifre |
 |---|---|---|
-| Yönetici | admin@martas.com.tr | Admin123! |
-| Depo Personeli | depo@martas.com.tr | Depo123! |
+| Yönetici | admin@example.com | Admin123! |
+| Depo Personeli | depo@example.com | Depo123! |
 
 E-posta bildirimi için `secrets.toml` içinde `SMTP_USER`, `SMTP_PASSWORD` (Gmail **uygulama şifresi**, 16 hane)
 ve `BILDIRIM_ALICI` doldurulur. `BILDIRIM_ALICI` boşsa bildirim Kullanici tablosundaki yönetici adreslerine gider.
 
 Sayfalar arasında soldaki menüyle gezin; tarayıcıyı yenilemek (F5) oturumu kapatır.
 
-## 6. Demo verisi (`veri` klasörü)
-**Önce satış tarihlerini kaydırın.** Satış hızı "bugün hariç son 30 gün" üzerinden hesaplanır;
-dosyalardaki satışlar 15.10–13.11.2026 arasındadır. `veri` klasöründe:
-```
-python tarih_kaydir.py
-```
-Kaydırılmış 03 ve 13 dosyaları `demo_<tarih>` klasörüne yazılır; satış yüklemesinde bunları kullanın.
+## 6. Demo verisi
+Demo verisi `erp/` klasöründeki ERP simülasyonundan gelir; ek dosya gerekmez. Sırayla:
 
-Yükleme sırası (Yönetici):
+1. ERP simülasyonunu ve bağlantıyı kurun (7. bölümdeki iki komut).
+2. Yönetici olarak girin: **Veri Yükleme → "Kaynak sistem veritabanından al"**.
+3. **İkmal Önerileri → "İkmal Önerilerini Üret"** → onaylayın.
+4. Depo Personeli olarak girip **Transfer Görevlerim** ekranında transferi tamamlayın.
 
-| Sıra | Ekran | Dosya | Kaynak / Tür |
-|---|---|---|---|
-| 1 | Veri Yükleme | 01_ERP_Urun.xlsx | ERP / Ürün |
-| 2 | Veri Yükleme | 02_DEPO_STOK_Stok.xlsx | DEPO_STOK / Stok |
-| 3 | Veri Yükleme | demo_<tarih>\03_ERP_Satis.xlsx | ERP / Satış |
-| 4 | Parametre ve Kod Eşleme | 05_SLIMSTOCK_UrunKodEsleme.xlsx | Excel'den toplu yükle |
-| 5 | Veri Yükleme | 04_SLIMSTOCK_Stok.xlsx | SLIMSTOCK / Stok |
-
-Ardından İkmal Önerileri → "İkmal Önerilerini Üret" → onay → Depo Personeli ile transfer.
-Kirli dosyalar (11–14) ayrı, boş bir veritabanında test edilmelidir (ayrıntı: `veri\README_ADIM3_FINAL.txt`).
-
-**Büyük veri seti (`veri_buyuk` klasörü, 2.000 ürün / 180 gün):** aynı dosya adları ve aynı yükleme sırası.
-Tarih kaydırma ve beklenen sonuçlar: `veri_buyuk\README.txt` ve `00_Veri_Seti_Aciklama.xlsx` (Beklenen_Sonuclar sayfası).
+Veri Yükleme ekranı Excel/CSV dosyası da kabul eder; örnek dosyalar bu repoda yer almaz.
 
 ## 7. ERP veritabanı bağlantısı (dosyasız veri alma)
 Ürün, satış ve stok verisi Excel yerine doğrudan kaynak sistemin veritabanından okunabilir

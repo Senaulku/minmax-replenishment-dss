@@ -14,6 +14,31 @@ Repodaki veriler gerçek firma verisi değildir; demo için üretilmiş simülas
 
 ---
 
+## English summary
+
+When stock in the Mezzanine picking area falls below a minimum calculated from recent sales, the system proposes a
+transfer from the B2B reserve area. A manager approves the proposal, warehouse staff complete the transfer, and every
+step is stored as a stock movement and an audit record.
+
+**Features**
+
+- Dynamic Min-Max thresholds per product, based on average daily sales (last 30 days by default)
+- Replenishment proposals with bulk approve / reject, and alerts when the reserve area cannot cover the need
+- Data import from an ERP database (`postgres_fdw`, can be scheduled) or from Excel/CSV files, with row-by-row validation
+- Separate manager and warehouse staff roles, enforced with database permissions
+- Audit log that cannot be updated or deleted, analytics page, optional e-mail notifications
+- 39 automated SQL tests
+
+**Tech stack:** PostgreSQL 16 (PL/pgSQL, postgres_fdw) · Python 3.11+ · Streamlit · psycopg 3 · pandas
+
+**Setup:** Follow [KURULUM.md](KURULUM.md) (in Turkish; the commands can be copied as they are). In short: install
+`requirements.txt`, copy `.streamlit/secrets.example.toml` to `secrets.toml`, run the six SQL files listed in section 4,
+load the ERP simulation from `erp/` (section 7), then run `python -m streamlit run app.py`.
+
+The user interface is in Turkish. All data in this repository is simulated, not real company data.
+
+---
+
 ## Nasıl çalışır?
 
 | Adım | Ne olur |

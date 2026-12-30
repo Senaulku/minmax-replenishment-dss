@@ -24,7 +24,7 @@ Beklenen (2.000 ürün, 48.217 satış):
 | `Index Only Scan using ix_satis_tarih on satis sa (... rows=8177 ...)` | Yalnızca son 30 günün ~8.177 satışı, tabloya gitmeden indeksten okundu |
 | `Execution Time: 5-20 ms` civarı | 2.000 ürünün stok durumu |
 
-`rows=` değeri, satışlar `tarih_kaydir.py` ile dünü bitirecek şekilde yüklendiyse 8.177'dir (ERP yolunda 8.0xx civarı).
+`rows=` değeri ERP yolunda 8.0xx civarıdır.
 
 ## B) 1 milyon satırlık tam test (ayrı veritabanı, ~5 dakika)
 
